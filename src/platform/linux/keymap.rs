@@ -26,6 +26,22 @@ impl Mods {
     }
 }
 
+fn is_keypad(code: KeyCode) -> bool {
+    (KeyCode::KEY_KP7..=KeyCode::KEY_KPDOT).contains(&code)
+        || matches!(
+            code,
+            KeyCode::KEY_KPASTERISK
+                | KeyCode::KEY_KPJPCOMMA
+                | KeyCode::KEY_KPENTER
+                | KeyCode::KEY_KPSLASH
+                | KeyCode::KEY_KPEQUAL
+                | KeyCode::KEY_KPPLUSMINUS
+                | KeyCode::KEY_KPCOMMA
+                | KeyCode::KEY_KPLEFTPAREN
+                | KeyCode::KEY_KPRIGHTPAREN
+        )
+}
+
 /// Reverse mapping from a Unicode scalar to a physical key and its modifiers.
 #[derive(Debug, Default, Clone)]
 pub struct CharMap {
@@ -43,10 +59,13 @@ impl CharMap {
     }
 
     fn offer(&mut self, c: char, code: KeyCode, mods: Mods) {
-        let replace = self
-            .chars
-            .get(&c)
-            .is_none_or(|(_, current)| mods.rank() < current.rank());
+        // Application-keypad mode changes KP keys from characters into escape
+        // sequences. Always prefer a main-keyboard source, even when it needs
+        // more modifiers; KP keys remain a last resort for KP-only characters.
+        let candidate_rank = (is_keypad(code), mods.rank());
+        let replace = self.chars.get(&c).is_none_or(|(current_code, current)| {
+            candidate_rank < (is_keypad(*current_code), current.rank())
+        });
         if replace {
             self.chars.insert(c, (code, mods));
         }
@@ -407,6 +426,10 @@ mod tests {
         assert_eq!(entry(&map, '\''), (KeyCode::KEY_GRAVE, no));
         assert_eq!(entry(&map, '"'), (KeyCode::KEY_GRAVE, shift));
         assert_eq!(entry(&map, 'ç'), (KeyCode::KEY_SEMICOLON, no));
+        assert_eq!(entry(&map, '('), (KeyCode::KEY_9, shift));
+        assert_eq!(entry(&map, ')'), (KeyCode::KEY_0, shift));
+        assert_eq!(entry(&map, '*'), (KeyCode::KEY_8, shift));
+        assert_eq!(entry(&map, '+'), (KeyCode::KEY_EQUAL, shift));
         assert_eq!(map.get('ã'), None, "ã requires dead_tilde then a");
     }
 
