@@ -3312,4 +3312,80 @@ mod tests {
         );
         assert_eq!(ENTER_DELAY_MS, 16);
     }
+
+    #[test]
+    fn docs_mapping_examples_resolve() {
+        const DOC: &str = include_str!("../docs/MAPPING.md");
+        let mut blocks = Vec::new();
+        let mut rest = DOC;
+        while let Some(start) = rest.find("```toml\n") {
+            let body = &rest[start + "```toml\n".len()..];
+            let end = body.find("\n```").expect("every toml fence must close");
+            blocks.push(&body[..end]);
+            rest = &body[end + 4..];
+        }
+        assert!(!blocks.is_empty(), "mapping guide must contain TOML examples");
+
+        // External bindings are supplied only for the two Claude examples.
+        // Everything else must resolve from the docs' own configuration.
+        let detected = Detected {
+            claude: std::collections::HashMap::from([
+                (
+                    "chat:cycleMode".to_owned(),
+                    vec![vec![Key::Shift, Key::Tab]],
+                ),
+                (
+                    "chat:externalEditor".to_owned(),
+                    vec![vec![Key::Ctrl, Key::Char('g')]],
+                ),
+            ]),
+            ..Detected::default()
+        };
+        for (block_index, block) in blocks.into_iter().enumerate() {
+            let mut cfg: crate::config::Config = toml::from_str(block)
+                .unwrap_or_else(|error| panic!("TOML block {}: {error}\n{block}", block_index + 1));
+            if let Some(godspeed) = crate::launcher::builtin_action("godspeed") {
+                cfg.launchers.entry("godspeed".to_owned()).or_insert(godspeed);
+            }
+            let mapper = MapperState::new(&cfg, &detected, Arc::new(AtomicBool::new(true)));
+            let profiles = [
+                Some((0, &cfg.buttons)),
+                cfg.profile_1.as_ref().map(|buttons| (1, buttons)),
+                cfg.profile_2.as_ref().map(|buttons| (2, buttons)),
+                cfg.profile_3.as_ref().map(|buttons| (3, buttons)),
+                cfg.profile_4.as_ref().map(|buttons| (4, buttons)),
+            ];
+            for (profile, buttons) in profiles.into_iter().flatten() {
+                let serialized = toml::Value::try_from(buttons).expect("buttons serialize");
+                for (name, value) in serialized.as_table().expect("buttons are a table") {
+                    let value = value.as_str().expect("button values are strings");
+                    if value.is_empty() {
+                        continue;
+                    }
+                    let control_name = name.strip_suffix("_long").unwrap_or(name);
+                    let control = Control::from_name(control_name)
+                        .unwrap_or_else(|| panic!("unknown control {control_name} in docs"));
+                    let action = mapper.profiles[profile].actions[control.index()].as_ref();
+                    assert!(
+                        action.is_some(),
+                        "TOML block {}, P{}, {} = {:?} does not resolve\n{}",
+                        block_index + 1,
+                        profile + 1,
+                        name,
+                        value,
+                        block
+                    );
+                    if name.ends_with("_long") {
+                        assert!(
+                            matches!(action, Some(ResolvedAction::Long { .. })),
+                            "TOML block {}, P{}, long action {name} was ignored\n{}",
+                            block_index + 1,
+                            profile + 1,
+                            block
+                        );
+                    }
+                }
+            }
+        }
+    }
 }
