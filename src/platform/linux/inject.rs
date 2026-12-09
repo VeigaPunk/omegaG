@@ -44,6 +44,9 @@ fn full_key_set() -> AttributeSet<KeyCode> {
     for raw in KeyCode::KEY_ESC.0..=KeyCode::KEY_MICMUTE.0 {
         keys.insert(KeyCode::new(raw));
     }
+    // KEY_CLEAR (0x163) lives above the legacy keyboard range but is part of
+    // the portable `Key` domain.
+    keys.insert(KeyCode::KEY_CLEAR);
     keys.insert(KeyCode::BTN_LEFT);
     keys.insert(KeyCode::BTN_RIGHT);
     keys.insert(KeyCode::BTN_MIDDLE);
@@ -505,6 +508,90 @@ mod tests {
     }
 
     #[test]
+    fn full_key_set_covers_every_portable_key_variant() {
+        let keys = full_key_set();
+        let variants = [
+            Key::Ctrl,
+            Key::Alt,
+            Key::Shift,
+            Key::Super,
+            Key::RightCtrl,
+            Key::RightAlt,
+            Key::RightShift,
+            Key::RightSuper,
+            Key::Enter,
+            Key::Escape,
+            Key::Tab,
+            Key::Space,
+            Key::Backspace,
+            Key::Delete,
+            Key::Clear,
+            Key::Up,
+            Key::Down,
+            Key::Left,
+            Key::Right,
+            Key::Home,
+            Key::End,
+            Key::PageUp,
+            Key::PageDown,
+            Key::Insert,
+            Key::PrintScreen,
+            Key::ScrollLock,
+            Key::Pause,
+            Key::CapsLock,
+            Key::NumLock,
+            Key::Compose,
+            Key::Iso102nd,
+            Key::Ro,
+            Key::Kp0,
+            Key::Kp1,
+            Key::Kp2,
+            Key::Kp3,
+            Key::Kp4,
+            Key::Kp5,
+            Key::Kp6,
+            Key::Kp7,
+            Key::Kp8,
+            Key::Kp9,
+            Key::KpAdd,
+            Key::KpSubtract,
+            Key::KpMultiply,
+            Key::KpDivide,
+            Key::KpDecimal,
+            Key::KpEnter,
+            Key::VolumeUp,
+            Key::VolumeDown,
+            Key::VolumeMute,
+            Key::MediaPlayPause,
+            Key::MediaNext,
+            Key::MediaPrev,
+            Key::MediaStop,
+            Key::BrowserBack,
+            Key::BrowserForward,
+            Key::BrowserRefresh,
+            Key::BrowserHome,
+            Key::BrowserSearch,
+            Key::Sleep,
+            Key::LaunchMail,
+            Key::LaunchApp1,
+            Key::LaunchApp2,
+        ];
+        for key in variants {
+            let code = key.to_evdev();
+            assert_ne!(code, KeyCode::KEY_RESERVED, "unmapped {key:?}");
+            assert!(keys.contains(code), "missing capability for {key:?}");
+        }
+        for n in 1..=24 {
+            let key = Key::F(n);
+            assert!(keys.contains(key.to_evdev()), "missing capability for {key:?}");
+        }
+        for c in "abcdefghijklmnopqrstuvwxyz0123456789;[]\\'/-=,.`!@#$%^&*(){}|:\"<>?_+~".chars() {
+            let key = Key::Char(c);
+            assert!(keys.contains(key.to_evdev()), "missing capability for {key:?}");
+        }
+    }
+
+    #[test]
     fn character_without_map_entry_uses_legacy_us_lowering() {
         let empty = CharMap::default();
         assert_eq!(
@@ -557,7 +644,7 @@ mod tests {
         let br = build_map("br", "", "compose:caps");
         let mut planner = EventPlanner::default();
         assert_eq!(
-            planner.code_down(KeyCode::KEY_RIGHTALT),
+            planner.key_down(&br, Key::RightAlt),
             vec![key(KeyCode::KEY_RIGHTALT, 1), syn_event()]
         );
         assert_eq!(
@@ -569,7 +656,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            planner.code_up(KeyCode::KEY_RIGHTALT),
+            planner.key_up(&br, Key::RightAlt),
             vec![key(KeyCode::KEY_RIGHTALT, 0), syn_event()]
         );
     }
@@ -662,6 +749,7 @@ mod tests {
             KeyCode::KEY_COMPOSE,
             KeyCode::KEY_F24,
             KeyCode::KEY_MICMUTE,
+            KeyCode::KEY_CLEAR,
             KeyCode::BTN_LEFT,
             KeyCode::BTN_RIGHT,
             KeyCode::BTN_MIDDLE,
