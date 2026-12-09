@@ -53,29 +53,47 @@ fi
 if command -v pacman >/dev/null 2>&1; then
     echo "==> Runtime dependencies (pacman)"
     # libxkbcommon: layout-aware key lowering; wtype: Wayland text fallback.
-    $SUDO pacman -S --needed --noconfirm libxkbcommon wtype
+    if pacman -Q libxkbcommon wtype >/dev/null 2>&1; then
+        echo "    already installed"
+    else
+        $SUDO pacman -S --needed --noconfirm libxkbcommon wtype
+    fi
 elif command -v apt-get >/dev/null 2>&1; then
     echo "==> Runtime dependencies (apt)"
     # libxkbcommon0: layout-aware key lowering; wtype/xdotool: text fallback.
-    $SUDO apt-get install -y libxkbcommon0 libudev1 wtype xdotool
+    if dpkg -s libxkbcommon0 libudev1 wtype xdotool >/dev/null 2>&1; then
+        echo "    already installed"
+    else
+        $SUDO apt-get install -y libxkbcommon0 libudev1 wtype xdotool
+    fi
 else
     echo "warning: unknown package manager; install libxkbcommon and wtype yourself" >&2
 fi
 
 # ── 2. udev rule + uinput module ────────────────────────────────────────
+# Root is only needed when something actually changes, so a re-run on an
+# up-to-date system touches nothing and asks for no password.
 
 echo "==> udev rule $RULES_DST"
+RULES_CHANGED=0
 if ! cmp -s "$SCRIPT_DIR/70-ds4cc.rules" "$RULES_DST" 2>/dev/null; then
     $SUDO install -m 0644 "$SCRIPT_DIR/70-ds4cc.rules" "$RULES_DST"
+    RULES_CHANGED=1
 fi
 if [ -e "$RULES_OLD" ]; then
     $SUDO rm -f "$RULES_OLD"
+    RULES_CHANGED=1
 fi
 if [ ! -c /dev/uinput ]; then
     $SUDO modprobe uinput
+    RULES_CHANGED=1
 fi
-$SUDO udevadm control --reload
-$SUDO udevadm trigger --subsystem-match=hidraw --subsystem-match=input --subsystem-match=misc
+if [ "$RULES_CHANGED" = 1 ]; then
+    $SUDO udevadm control --reload
+    $SUDO udevadm trigger --subsystem-match=hidraw --subsystem-match=input --subsystem-match=misc
+else
+    echo "    unchanged"
+fi
 
 # ── 3. Binary → ~/.local/bin (atomic: temp file in the same dir + mv) ──
 

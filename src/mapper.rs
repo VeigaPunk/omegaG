@@ -445,7 +445,7 @@ impl ButtonMap {
                 crate::keys::parse_combo(&tmux.prefix)
                     .unwrap_or_else(|| vec![Key::Ctrl, Key::Char('b')])
             });
-        log::info!("Tmux prefix resolved to: {prefix:?}");
+        log::debug!("Tmux prefix resolved to: {prefix:?}");
 
         let resolve = |value: &str| -> Option<ResolvedAction> {
             if value.is_empty() {
