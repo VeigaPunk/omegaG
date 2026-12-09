@@ -47,10 +47,6 @@ pub fn spawn_linux(
 #[path = "tray_linux.rs"]
 mod linux;
 
-/// Desktop notification helper (tray failures, Linux self-update flow).
-#[cfg(target_os = "linux")]
-pub(crate) use linux::notify;
-
 /// Linux: true when a D-Bus session bus looks reachable.
 ///
 /// `main` uses this to skip the tray on headless sessions, alongside

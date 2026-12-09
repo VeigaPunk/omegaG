@@ -155,7 +155,9 @@ fn probe(result: std::io::Result<String>, tmux_bin: &str, what: &str) -> String 
     match result {
         Ok(out) => out,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            log::info!("tmux binary '{tmux_bin}' not found — detection falls back to the tmux config file");
+            log::info!(
+                "tmux binary '{tmux_bin}' not found — detection falls back to the tmux config file"
+            );
             String::new()
         }
         Err(e) => {
@@ -276,7 +278,10 @@ mod tests {
     #[test]
     fn parses_simple_combo() {
         let map = parse_claude_keybindings(SAMPLE);
-        assert_eq!(map["app:toggleTodos"], vec![vec![Key::Ctrl, Key::Char('t')]]);
+        assert_eq!(
+            map["app:toggleTodos"],
+            vec![vec![Key::Ctrl, Key::Char('t')]]
+        );
     }
 
     #[test]
@@ -291,7 +296,10 @@ mod tests {
     #[test]
     fn meta_means_alt() {
         let map = parse_claude_keybindings(SAMPLE);
-        assert_eq!(map["chat:thinkingToggle"], vec![vec![Key::Alt, Key::Char('t')]]);
+        assert_eq!(
+            map["chat:thinkingToggle"],
+            vec![vec![Key::Alt, Key::Char('t')]]
+        );
     }
 
     #[test]
@@ -299,7 +307,10 @@ mod tests {
         let map = parse_claude_keybindings(SAMPLE);
         assert_eq!(
             map["chat:killAgents"],
-            vec![vec![Key::Ctrl, Key::Char('x')], vec![Key::Ctrl, Key::Char('k')]]
+            vec![
+                vec![Key::Ctrl, Key::Char('x')],
+                vec![Key::Ctrl, Key::Char('k')]
+            ]
         );
     }
 
@@ -387,7 +398,10 @@ esac
 
         let tmux = d.tmux.expect("tmux must be detected from fake server");
         assert_eq!(tmux.prefix, Some(vec![Key::Ctrl, Key::Char('a')]));
-        assert_eq!(tmux.key_for_action("previous-window"), Some(&vec![Key::Char('p')]));
+        assert_eq!(
+            tmux.key_for_action("previous-window"),
+            Some(&vec![Key::Char('p')])
+        );
         assert_eq!(
             tmux.key_for_action("split-window -h"),
             Some(&vec![Key::Shift, Key::Char('\\')])
@@ -409,7 +423,10 @@ esac
             tmux.key_for_action("split-window -h"),
             Some(&vec![Key::Shift, Key::Char('\\')])
         );
-        assert_eq!(tmux.key_for_action("next-window"), Some(&vec![Key::Char('n')]));
+        assert_eq!(
+            tmux.key_for_action("next-window"),
+            Some(&vec![Key::Char('n')])
+        );
     }
 
     #[test]
@@ -429,7 +446,10 @@ esac
         let d = detect_native(&fx.home, fx.tmux_str());
         let tmux = d.tmux.expect("XDG tmux.conf fallback must detect");
         assert_eq!(tmux.prefix, Some(vec![Key::Ctrl, Key::Char('g')]));
-        assert_eq!(tmux.key_for_action("next-window"), Some(&vec![Key::Char('y')]));
+        assert_eq!(
+            tmux.key_for_action("next-window"),
+            Some(&vec![Key::Char('y')])
+        );
     }
 
     #[test]

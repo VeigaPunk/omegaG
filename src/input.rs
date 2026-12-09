@@ -26,7 +26,9 @@
 /// DS4 BT: Report ID 0x11, 78 bytes (extended mode)
 ///   Offset by +2 bytes from USB layout
 ///   Last 4 bytes are CRC-32
+#[cfg(any(windows, test))]
 use crate::controller::{ConnectionType, ControllerType};
+#[cfg(any(windows, test))]
 use crate::crc32;
 
 /// A single capacitive touch contact on the DualSense touchpad.
@@ -109,12 +111,14 @@ impl Default for UnifiedInput {
     }
 }
 
+#[cfg(any(windows, test))]
 /// Parse result.
 #[derive(Debug)]
 pub enum ParseError {
     TooShort { expected: usize, got: usize },
 }
 
+#[cfg(any(windows, test))]
 impl std::fmt::Display for ParseError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -125,6 +129,7 @@ impl std::fmt::Display for ParseError {
     }
 }
 
+#[cfg(any(windows, test))]
 /// Decode the 4-bit hat switch value into a DPad direction.
 fn decode_hat(hat: u8) -> DPad {
     match hat & 0x0F {
@@ -140,6 +145,7 @@ fn decode_hat(hat: u8) -> DPad {
     }
 }
 
+#[cfg(any(windows, test))]
 /// Parse buttons from the standard 3-byte button block.
 /// `b0`: hat(low nibble) + square/cross/circle/triangle(high nibble)
 /// `b1`: L1/R1/L2btn/R2btn/share/options/L3/R3
@@ -165,6 +171,7 @@ fn parse_buttons(b0: u8, b1: u8, b2: u8) -> ButtonState {
     }
 }
 
+#[cfg(any(windows, test))]
 /// Parse the two DualSense touchpad contact points starting at `data[off + 32]`.
 ///
 /// HID layout (4 bytes per contact, from Linux `hid-playstation.c`):
@@ -203,6 +210,7 @@ fn parse_touch_points(data: &[u8], off: usize) -> [TouchPoint; 2] {
     [decode(off + 32), decode(off + 36)]
 }
 
+#[cfg(any(windows, test))]
 /// Parse a DualSense USB input report.
 /// Expected: report ID 0x01 already stripped by hidapi on Windows, so `data` starts at byte 0 = LX.
 /// Total read length from hidapi: 64 bytes.
@@ -234,6 +242,7 @@ fn parse_dualsense_usb(data: &[u8]) -> Result<UnifiedInput, ParseError> {
     })
 }
 
+#[cfg(any(windows, test))]
 /// Parse a DualSense Bluetooth input report (extended mode, report ID 0x31).
 /// hidapi windows-native includes the report ID, so data[0] == 0x31.
 /// Then there's a 1-byte BT header, then the same payload as USB.
@@ -262,6 +271,7 @@ fn parse_dualsense_bt(data: &[u8]) -> Result<UnifiedInput, ParseError> {
     })
 }
 
+#[cfg(any(windows, test))]
 /// Parse a DS4 USB input report.
 /// hidapi windows-native includes the report ID (0x01).
 fn parse_ds4_usb(data: &[u8]) -> Result<UnifiedInput, ParseError> {
@@ -295,6 +305,7 @@ fn parse_ds4_usb(data: &[u8]) -> Result<UnifiedInput, ParseError> {
     })
 }
 
+#[cfg(any(windows, test))]
 /// Parse a DS4 Bluetooth input report (extended mode, report ID 0x11).
 /// hidapi windows-native includes the report ID.
 /// After report ID there's a 2-byte BT header before the USB-like layout.
@@ -328,6 +339,7 @@ fn parse_ds4_bt(data: &[u8]) -> Result<UnifiedInput, ParseError> {
     })
 }
 
+#[cfg(any(windows, test))]
 /// Top-level parse dispatcher.
 pub fn parse(
     ct: ControllerType,
@@ -348,6 +360,7 @@ pub fn parse(
     }
 }
 
+#[cfg(any(windows, test))]
 /// Validate CRC on a Bluetooth report. Call this BEFORE parse() with the full
 /// raw report bytes (including report ID if present).
 pub fn validate_bt_crc(ct: ControllerType, raw: &[u8]) -> bool {

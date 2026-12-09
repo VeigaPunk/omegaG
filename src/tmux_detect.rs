@@ -381,10 +381,7 @@ mod tests {
         assert_eq!(parse_tmux_key("F1").unwrap(), vec![Key::F(1)]);
         assert_eq!(parse_tmux_key("F12").unwrap(), vec![Key::F(12)]);
         assert_eq!(parse_tmux_key("F24").unwrap(), vec![Key::F(24)]);
-        assert_eq!(
-            parse_tmux_key("S-F1").unwrap(),
-            vec![Key::Shift, Key::F(1)]
-        );
+        assert_eq!(parse_tmux_key("S-F1").unwrap(), vec![Key::Shift, Key::F(1)]);
         assert_eq!(parse_tmux_key("F25"), None);
     }
 

@@ -92,14 +92,6 @@ pub enum Action {
 }
 
 impl Action {
-    /// Releases must never compete with droppable motion/repeat traffic.
-    pub fn is_safety_release(&self) -> bool {
-        matches!(
-            self,
-            Self::KeyUp(_) | Self::MouseButton { pressed: false, .. }
-        )
-    }
-
     /// Coalesce adjacent motion/scroll without delaying button key events.
     pub fn try_merge(&mut self, next: &Action) -> bool {
         match (self, next) {
@@ -574,6 +566,7 @@ pub struct MapperState {
     touch_suppression_frames: u8,
     touchpad_enabled: bool,
     touchpad_sensitivity: f32,
+    #[cfg(any(target_os = "linux", test))]
     gyro_configured: bool,
     gyro_enabled: bool,
     gyro_sensitivity: f32,
@@ -587,7 +580,9 @@ pub struct MapperState {
     profiles: Vec<ButtonMap>,
     profile_count: u8,
     active_profile: Profile,
+    #[cfg(any(target_os = "linux", test))]
     default_lightbar: [u8; 3],
+    #[cfg(any(target_os = "linux", test))]
     profile_lightbar: Vec<[u8; 3]>,
     rumble_on_profile_switch: bool,
     profile_feedback_pending: bool,
@@ -651,6 +646,7 @@ impl MapperState {
             touch_suppression_frames: 0,
             touchpad_enabled: cfg.touchpad.enabled,
             touchpad_sensitivity: cfg.touchpad.sensitivity,
+            #[cfg(any(target_os = "linux", test))]
             gyro_configured: cfg.gyro.enabled,
             gyro_enabled: cfg.gyro.enabled,
             gyro_sensitivity: cfg.gyro.sensitivity,
@@ -664,7 +660,10 @@ impl MapperState {
             profiles,
             profile_count: cfg.profiles.clamp(1, 5),
             active_profile: Profile::P1,
+            #[cfg(any(target_os = "linux", test))]
+            #[cfg(any(target_os = "linux", test))]
             default_lightbar: [cfg.lightbar.r, cfg.lightbar.g, cfg.lightbar.b],
+            #[cfg(any(target_os = "linux", test))]
             profile_lightbar: cfg.profile_lightbar.clone(),
             rumble_on_profile_switch: cfg.rumble.on_profile_switch,
             profile_feedback_pending: false,
@@ -686,10 +685,12 @@ impl MapperState {
         self.active_profile
     }
 
+    #[cfg(any(target_os = "linux", test))]
     pub fn profile_count(&self) -> u8 {
         self.profile_count
     }
 
+    #[cfg(any(target_os = "linux", test))]
     /// Select a zero-based profile. Out-of-range requests are ignored.
     pub fn set_profile(&mut self, index: u8) {
         if self.apply_profile(index) {
@@ -717,6 +718,7 @@ impl MapperState {
             .min(self.profile_count as usize - 1)]
     }
 
+    #[cfg(any(target_os = "linux", test))]
     pub fn lightbar(&self) -> [u8; 3] {
         self.profile_lightbar
             .get(self.active_profile.index())
@@ -724,11 +726,13 @@ impl MapperState {
             .unwrap_or(self.default_lightbar)
     }
 
+    #[cfg(any(target_os = "linux", test))]
     pub fn set_touchpad_enabled(&mut self, enabled: bool) {
         self.touchpad_enabled = enabled;
         self.prev_touch = None;
     }
 
+    #[cfg(any(target_os = "linux", test))]
     pub fn set_gyro_enabled(&mut self, enabled: bool) {
         self.gyro_enabled = self.gyro_configured && enabled;
         self.gyro_acc_x = 0.0;
@@ -736,6 +740,7 @@ impl MapperState {
         self.gyro_last = None;
     }
 
+    #[cfg(any(target_os = "linux", test))]
     pub fn gyro_configured(&self) -> bool {
         self.gyro_configured
     }
@@ -919,6 +924,7 @@ impl MapperState {
         actions
     }
 
+    #[cfg(any(target_os = "linux", test))]
     /// True only while readiness ticks are needed by active analog motion or
     /// a pending/held repeat. Neutral inputs have no timer work.
     pub fn needs_tick(&self, input: &UnifiedInput) -> bool {
@@ -1066,6 +1072,7 @@ impl MapperState {
         a.powf(1.7) * norm.signum()
     }
 
+    #[cfg(any(target_os = "linux", test))]
     fn stick_outside_dead_zone(&self, stick: (u8, u8)) -> bool {
         let dx = stick.0 as i16 - 128;
         let dy = stick.1 as i16 - 128;
@@ -1192,32 +1199,6 @@ pub struct WinInjector;
 
 #[cfg(windows)]
 impl Injector for WinInjector {
-    /// Press every key in order, release in reverse — for `[modifiers…, main]`
-    /// this is exactly the legacy `send_key_combo`: modifiers held, main key
-    /// pressed+released, modifiers released. All events go out in one atomic
-    /// SendInput batch, as before.
-    fn combo(&mut self, keys: &[Key]) {
-        if keys.is_empty() {
-            return;
-        }
-        let mut inputs: Vec<INPUT> = Vec::with_capacity(keys.len() * 2 + 2);
-        for &k in keys {
-            let (vk, shifted) = lower_vk(k);
-            if shifted {
-                inputs.push(make_key_input(VK_SHIFT, 0));
-            }
-            inputs.push(make_key_input(vk, 0));
-        }
-        for &k in keys.iter().rev() {
-            let (vk, shifted) = lower_vk(k);
-            inputs.push(make_key_input(vk, KEYEVENTF_KEYUP));
-            if shifted {
-                inputs.push(make_key_input(VK_SHIFT, KEYEVENTF_KEYUP));
-            }
-        }
-        send_inputs(&inputs);
-    }
-
     /// Press a key down (hold). Pair with [`Injector::key_up`] to release.
     fn key_down(&mut self, k: Key) {
         let (vk, shifted) = lower_vk(k);
@@ -1422,9 +1403,8 @@ fn make_mouse_flag_input(flags: u32) -> INPUT {
 /// Linux: C1's evdev/uinput injector via [`crate::platform::new_injector`];
 /// if /dev/uinput is unavailable the daemon keeps running with a logged
 /// no-op injector (feature-degraded, never fatal — SPEC §4).
-///
-/// Both platforms wrap the OS injector in [`RefcountInjector`] so L2 hold
-/// (Ctrl+Super) survives nested `combo` releases that also press Ctrl.
+/// Both platforms wrap the injector so staged combos preserve L2 holds.
+/// (Ctrl+Super) survives staged combos that also press Ctrl.
 static INJECTOR: LazyLock<Mutex<Box<dyn Injector>>> =
     LazyLock::new(|| Mutex::new(create_injector()));
 static INJECTOR_OK: AtomicBool = AtomicBool::new(false);
@@ -1433,23 +1413,23 @@ fn injector() -> &'static Mutex<Box<dyn Injector>> {
     &INJECTOR
 }
 
-/// Eagerly create the process-wide injector at startup so permission errors
-/// (and their remediation logs) surface immediately instead of on first key.
-/// Never fails: on error the injector is a logged no-op (SPEC §4).
+/// Create the injector eagerly so errors surface at daemon startup.
 pub fn init_injector() -> bool {
     let _ = injector();
     INJECTOR_OK.load(Ordering::Relaxed)
 }
 
-/// Whether the process-wide virtual input device exists.
-pub fn injector_ok() -> bool {
-    INJECTOR_OK.load(Ordering::Relaxed)
+/// Refresh the process-wide injector's cached keyboard layout.
+#[cfg(target_os = "linux")]
+pub fn reload_layout() {
+    injector()
+        .lock()
+        .expect("injector poisoned")
+        .reload_layout();
 }
 
-/// Reference-counted key holds around an inner [`Injector`].
-///
-/// Without this, `combo(&[Ctrl, B])` while L2 holds Ctrl would emit Ctrl↑
-/// and leave the OS with only Super held — breaking L2-as-PTT/mod chord.
+/// Reference-counted key holds around an inner [`Injector`]. Without this,
+/// a combo pressing Ctrl while L2 holds it would release the modifier early.
 struct RefcountInjector {
     inner: Box<dyn Injector>,
     counts: HashMap<Key, u32>,
@@ -1463,18 +1443,10 @@ impl RefcountInjector {
         })
     }
 }
-
 impl Injector for RefcountInjector {
-    fn combo(&mut self, keys: &[Key]) {
-        if keys.is_empty() {
-            return;
-        }
-        for &k in keys {
-            self.key_down(k);
-        }
-        for &k in keys.iter().rev() {
-            self.key_up(k);
-        }
+    #[cfg(any(target_os = "linux", test))]
+    fn reload_layout(&mut self) {
+        self.inner.reload_layout();
     }
 
     fn key_down(&mut self, k: Key) {
@@ -1487,7 +1459,6 @@ impl Injector for RefcountInjector {
 
     fn key_up(&mut self, k: Key) {
         let Some(n) = self.counts.get_mut(&k) else {
-            // Already released (or never held) — do not emit a spurious OS up.
             return;
         };
         *n = n.saturating_sub(1);
@@ -1513,11 +1484,11 @@ impl Injector for RefcountInjector {
         self.inner.mouse_button(button, pressed);
     }
 
+    #[cfg(any(target_os = "linux", test))]
     fn type_text(&mut self, text: &str) -> bool {
         self.inner.type_text(text)
     }
 }
-
 #[cfg(windows)]
 fn create_injector() -> Box<dyn Injector> {
     INJECTOR_OK.store(true, Ordering::Relaxed);
@@ -1535,7 +1506,7 @@ fn create_injector() -> Box<dyn Injector> {
             log::error!("input injection unavailable: {e}");
             #[cfg(target_os = "linux")]
             log::error!(
-                "remediation: modprobe uinput; install packaging/linux/99-ds4cc.rules; \
+                "remediation: modprobe uinput; install packaging/linux/70-ds4cc.rules; \
                  add user to uinput group; re-login"
             );
             Box::new(NullInjector)
@@ -1552,9 +1523,6 @@ struct NullInjector;
 
 #[cfg(not(windows))]
 impl Injector for NullInjector {
-    fn combo(&mut self, keys: &[Key]) {
-        log::debug!("injector unavailable; dropping {}-key combo", keys.len());
-    }
     fn key_down(&mut self, _k: Key) {
         log::debug!("injector unavailable; dropping key_down");
     }
@@ -1755,6 +1723,7 @@ pub fn linux_text_args(backend: LinuxBackend, text: &str) -> Vec<String> {
 }
 
 /// Staged Return after launcher text: `Enter↓` → [`COMBO_MAIN_RELEASE_GAP_MS`] → `Enter↑`.
+#[cfg(any(target_os = "linux", test))]
 pub fn staged_enter_plan() -> Vec<ComboStep> {
     vec![
         ComboStep::Down(Key::Enter),
@@ -1763,6 +1732,7 @@ pub fn staged_enter_plan() -> Vec<ComboStep> {
     ]
 }
 
+#[cfg(target_os = "linux")]
 fn submit_enter_via_injector() {
     for step in staged_enter_plan() {
         match step {
@@ -2201,7 +2171,6 @@ mod tests {
         );
         let up = mapper.update(&UnifiedInput::default());
         assert_eq!(up, vec![Action::KeyUp(vec![Key::Ctrl, Key::Super])]);
-        assert!(up[0].is_safety_release());
         assert!(mapper.update(&UnifiedInput::default()).is_empty());
 
         let mut mapper = mapper_for("circle", "hold:mouse:middle");
@@ -2220,7 +2189,6 @@ mod tests {
                 pressed: false
             }]
         );
-        assert!(up[0].is_safety_release());
     }
 
     #[test]
@@ -2641,7 +2609,6 @@ mod tests {
                 },
             ]
         );
-        assert!(released.iter().all(Action::is_safety_release));
         assert!(mapper.force_release_holds().is_empty());
     }
 

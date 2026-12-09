@@ -32,7 +32,7 @@ use crate::platform::{InjectError, Injector, MouseButton};
 const WHEEL_DELTA: i64 = 120;
 
 const UINPUT_REMEDIATION: &str = "run: sudo modprobe uinput; \
-    install packaging/linux/99-ds4cc.rules (udev); \
+    install packaging/linux/70-ds4cc.rules (udev); \
     add your user to the 'uinput' group; re-login";
 
 /// Every keyboard-range key known to evdev, including ISO 102nd, ABNT Ro,
@@ -142,27 +142,6 @@ impl EventPlanner {
         let mut out = Vec::with_capacity(5);
         if let Some(key) = lower_key(map, key) {
             self.release_resolved(key, &mut out);
-        }
-        out.push(syn_event());
-        out
-    }
-
-    fn combo(&mut self, map: &CharMap, keys: &[Key]) -> Vec<InputEvent> {
-        if keys.is_empty() {
-            return Vec::new();
-        }
-        let mut out = Vec::with_capacity(keys.len() * 2 + 5);
-        for &key in keys {
-            if let Some(key) = lower_key(map, key) {
-                self.press_resolved(key, &mut out);
-            } else {
-                log::warn!("inject: no active-layout or US key for {key:?}; skipped");
-            }
-        }
-        for &key in keys.iter().rev() {
-            if let Some(key) = lower_key(map, key) {
-                self.release_resolved(key, &mut out);
-            }
         }
         out.push(syn_event());
         out
@@ -324,11 +303,8 @@ fn plan_wheel(vacc: &mut i64, hacc: &mut i64, vertical: i32, horizontal: i32) ->
 }
 
 impl Injector for UinputInjector {
-    /// Press in order, release in reverse, SYN after the batch (legacy
-    /// SendInput combo ordering: modifiers held, main key tapped).
-    fn combo(&mut self, keys: &[Key]) {
-        let events = self.planner.combo(self.keymap.map(), keys);
-        self.emit(&events);
+    fn reload_layout(&mut self) {
+        self.reload();
     }
 
     fn key_down(&mut self, key: Key) {
@@ -583,11 +559,17 @@ mod tests {
         }
         for n in 1..=24 {
             let key = Key::F(n);
-            assert!(keys.contains(key.to_evdev()), "missing capability for {key:?}");
+            assert!(
+                keys.contains(key.to_evdev()),
+                "missing capability for {key:?}"
+            );
         }
         for c in "abcdefghijklmnopqrstuvwxyz0123456789;[]\\'/-=,.`!@#$%^&*(){}|:\"<>?_+~".chars() {
             let key = Key::Char(c);
-            assert!(keys.contains(key.to_evdev()), "missing capability for {key:?}");
+            assert!(
+                keys.contains(key.to_evdev()),
+                "missing capability for {key:?}"
+            );
         }
     }
 
@@ -598,7 +580,10 @@ mod tests {
             lower_key(&empty, Key::Char('&')),
             Some(ResolvedKey {
                 code: KeyCode::KEY_7,
-                mods: Mods { shift: true, altgr: false },
+                mods: Mods {
+                    shift: true,
+                    altgr: false
+                },
             })
         );
         assert_eq!(lower_key(&empty, Key::Char('ã')), None);
@@ -612,8 +597,11 @@ mod tests {
             planner.key_down(&us, Key::Shift),
             vec![key(KeyCode::KEY_LEFTSHIFT, 1), syn_event()]
         );
+        let mut events = planner.key_down(&us, Key::Char('&'));
+        events.truncate(events.len() - 1);
+        events.extend(planner.key_up(&us, Key::Char('&')));
         assert_eq!(
-            planner.combo(&us, &[Key::Char('&')]),
+            events,
             vec![key(KeyCode::KEY_7, 1), key(KeyCode::KEY_7, 0), syn_event()],
             "Shift remains held throughout and after the shifted character"
         );
@@ -627,8 +615,11 @@ mod tests {
     fn implicit_shift_without_hold_surrounds_character() {
         let us = build_map("us", "", "");
         let mut planner = EventPlanner::default();
+        let mut events = planner.key_down(&us, Key::Char('&'));
+        events.truncate(events.len() - 1); // drop the press SYN
+        events.extend(planner.key_up(&us, Key::Char('&')));
         assert_eq!(
-            planner.combo(&us, &[Key::Char('&')]),
+            events,
             vec![
                 key(KeyCode::KEY_LEFTSHIFT, 1),
                 key(KeyCode::KEY_7, 1),
@@ -637,6 +628,7 @@ mod tests {
                 syn_event(),
             ]
         );
+        assert!(planner.held.is_empty(), "implicit Shift must not stay held");
     }
 
     #[test]
@@ -647,8 +639,11 @@ mod tests {
             planner.key_down(&br, Key::RightAlt),
             vec![key(KeyCode::KEY_RIGHTALT, 1), syn_event()]
         );
+        let mut events = planner.key_down(&br, Key::Char('~'));
+        events.truncate(events.len() - 1);
+        events.extend(planner.key_up(&br, Key::Char('~')));
         assert_eq!(
-            planner.combo(&br, &[Key::Char('~')]),
+            events,
             vec![
                 key(KeyCode::KEY_APOSTROPHE, 1),
                 key(KeyCode::KEY_APOSTROPHE, 0),
@@ -666,7 +661,10 @@ mod tests {
         let br = build_map("br", "", "compose:caps");
         let mut planner = EventPlanner::default();
         assert!(planner.text_frames(&br, "okãno").is_none());
-        assert!(planner.held.is_empty(), "failed preflight changed key state");
+        assert!(
+            planner.held.is_empty(),
+            "failed preflight changed key state"
+        );
 
         let frames = planner.text_frames(&br, "aç\n").unwrap();
         assert_eq!(frames.len(), 3);
@@ -684,7 +682,11 @@ mod tests {
         );
         assert_eq!(
             frames[2],
-            vec![key(KeyCode::KEY_ENTER, 1), key(KeyCode::KEY_ENTER, 0), syn_event()]
+            vec![
+                key(KeyCode::KEY_ENTER, 1),
+                key(KeyCode::KEY_ENTER, 0),
+                syn_event()
+            ]
         );
         assert!(planner.held.is_empty());
     }

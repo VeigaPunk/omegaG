@@ -125,6 +125,7 @@ impl Key {
         }
     }
 
+    #[cfg(any(windows, test))]
     /// Lower to a Windows virtual-key code.
     ///
     /// Returns `(vk, shift_base)`:
@@ -182,29 +183,29 @@ impl Key {
             Key::Kp6 => (0x66, None),
             Key::Kp7 => (0x67, None),
             Key::Kp8 => (0x68, None),
-            Key::Kp9 => (0x69, None),        // VK_NUMPAD9
-            Key::KpMultiply => (0x6A, None), // VK_MULTIPLY
-            Key::KpAdd => (0x6B, None),      // VK_ADD
-            Key::KpSubtract => (0x6D, None), // VK_SUBTRACT
-            Key::KpDecimal => (0x6E, None),  // VK_DECIMAL
-            Key::KpDivide => (0x6F, None),   // VK_DIVIDE
-            Key::KpEnter => (0x0D, None),    // VK_RETURN + extended flag
-            Key::VolumeUp => (0xAF, None),   // VK_VOLUME_UP
-            Key::VolumeDown => (0xAE, None), // VK_VOLUME_DOWN
-            Key::VolumeMute => (0xAD, None), // VK_VOLUME_MUTE
+            Key::Kp9 => (0x69, None),            // VK_NUMPAD9
+            Key::KpMultiply => (0x6A, None),     // VK_MULTIPLY
+            Key::KpAdd => (0x6B, None),          // VK_ADD
+            Key::KpSubtract => (0x6D, None),     // VK_SUBTRACT
+            Key::KpDecimal => (0x6E, None),      // VK_DECIMAL
+            Key::KpDivide => (0x6F, None),       // VK_DIVIDE
+            Key::KpEnter => (0x0D, None),        // VK_RETURN + extended flag
+            Key::VolumeUp => (0xAF, None),       // VK_VOLUME_UP
+            Key::VolumeDown => (0xAE, None),     // VK_VOLUME_DOWN
+            Key::VolumeMute => (0xAD, None),     // VK_VOLUME_MUTE
             Key::MediaPlayPause => (0xB3, None), // VK_MEDIA_PLAY_PAUSE
-            Key::MediaNext => (0xB0, None),  // VK_MEDIA_NEXT_TRACK
-            Key::MediaPrev => (0xB1, None),  // VK_MEDIA_PREV_TRACK
-            Key::MediaStop => (0xB2, None),  // VK_MEDIA_STOP
-            Key::BrowserBack => (0xA6, None), // VK_BROWSER_BACK
+            Key::MediaNext => (0xB0, None),      // VK_MEDIA_NEXT_TRACK
+            Key::MediaPrev => (0xB1, None),      // VK_MEDIA_PREV_TRACK
+            Key::MediaStop => (0xB2, None),      // VK_MEDIA_STOP
+            Key::BrowserBack => (0xA6, None),    // VK_BROWSER_BACK
             Key::BrowserForward => (0xA7, None), // VK_BROWSER_FORWARD
             Key::BrowserRefresh => (0xA8, None), // VK_BROWSER_REFRESH
-            Key::BrowserHome => (0xAC, None), // VK_BROWSER_HOME
-            Key::BrowserSearch => (0xAA, None), // VK_BROWSER_SEARCH
-            Key::Sleep => (0x5F, None),      // VK_SLEEP
-            Key::LaunchMail => (0xB4, None), // VK_LAUNCH_MAIL
-            Key::LaunchApp1 => (0xB6, None), // VK_LAUNCH_APP1 (usually "My Computer")
-            Key::LaunchApp2 => (0xB7, None), // VK_LAUNCH_APP2 (usually Calculator)
+            Key::BrowserHome => (0xAC, None),    // VK_BROWSER_HOME
+            Key::BrowserSearch => (0xAA, None),  // VK_BROWSER_SEARCH
+            Key::Sleep => (0x5F, None),          // VK_SLEEP
+            Key::LaunchMail => (0xB4, None),     // VK_LAUNCH_MAIL
+            Key::LaunchApp1 => (0xB6, None),     // VK_LAUNCH_APP1 (usually "My Computer")
+            Key::LaunchApp2 => (0xB7, None),     // VK_LAUNCH_APP2 (usually Calculator)
             Key::Char(c) => char_win_vk(c),
         }
     }
@@ -345,6 +346,7 @@ fn unshift_base(c: char) -> Option<char> {
     })
 }
 
+#[cfg(any(windows, test))]
 /// VK code for a character key, mirroring the legacy `VKey` OEM table.
 fn char_win_vk(c: char) -> (u16, Option<char>) {
     if c == ' ' {
@@ -1164,10 +1166,7 @@ mod tests {
     fn sequence_parses_whitespace_separated_chords() {
         assert_eq!(
             parse_sequence("C-b p"),
-            Some(vec![
-                vec![Key::Ctrl, Key::Char('b')],
-                vec![Key::Char('p')]
-            ])
+            Some(vec![vec![Key::Ctrl, Key::Char('b')], vec![Key::Char('p')]])
         );
         assert_eq!(
             parse_sequence("ctrl+x  ctrl+k"),

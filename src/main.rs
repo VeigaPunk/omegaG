@@ -16,6 +16,8 @@ mod detect;
 // hid-playstation evdev nodes (`platform::linux::device`).
 #[cfg(windows)]
 mod hid;
+#[cfg(target_os = "linux")]
+mod hyprland;
 mod input;
 mod keys;
 mod launcher;
@@ -29,8 +31,9 @@ mod state;
 mod status;
 mod tmux_detect;
 mod tray;
+#[cfg(windows)]
 mod update;
-// wsl.rs carries an inner #![cfg(windows)] — compiled out on Linux.
+#[cfg(windows)]
 mod wsl;
 
 use std::collections::VecDeque;
@@ -107,8 +110,6 @@ impl ActionQueue {
         }
     }
 }
-
-
 
 /// Codex semantic input consumes controller buttons/sticks/touch (Windows-only).
 #[cfg(windows)]
@@ -893,7 +894,8 @@ mod linux_daemon {
             mapper::init_injector()
         };
 
-        let rt = match tokio::runtime::Builder::new_multi_thread()
+        let rt = match tokio::runtime::Builder::new_current_thread()
+            .max_blocking_threads(4)
             .enable_all()
             .build()
         {
@@ -943,6 +945,11 @@ mod linux_daemon {
                     None
                 }
             };
+            let layout_events = if cli.dry_run {
+                None
+            } else {
+                crate::hyprland::LayoutEvents::connect().await
+            };
             let queue = ActionQueue::new();
             let worker = tokio::spawn(Arc::clone(&queue).run_worker(mapper::execute_action));
             let daemon = Daemon {
@@ -960,6 +967,7 @@ mod linux_daemon {
                 session: None,
                 input: UnifiedInput::default(),
                 tick: None,
+                layout_events,
             };
             // `control_tx` stays alive here so `recv` never reports closed.
             daemon.run(control_rx, signals, hotplug).await;
@@ -984,14 +992,17 @@ mod linux_daemon {
         injector_ok: bool,
         session: Option<Session>,
         input: UnifiedInput,
+        /// Hyprland socket2; `None` outside Hyprland or after EOF.
+        layout_events: Option<crate::hyprland::LayoutEvents>,
         tick: Option<Interval>,
     }
 
     enum Wake {
         Input(io::Result<UnifiedInput>),
-        Hotplug(io::Result<Hotplug>),
         Control(Option<ControlCmd>),
+        Hotplug(io::Result<Hotplug>),
         Tick,
+        LayoutChanged(Option<()>),
         Signal(io::Result<u32>),
     }
 
@@ -1008,9 +1019,10 @@ mod linux_daemon {
             }
             loop {
                 let wake = tokio::select! {
+                    c = control_rx.recv() => Wake::Control(c),
                     r = next_input(&mut self.session) => Wake::Input(r),
                     r = next_hotplug(&mut hotplug) => Wake::Hotplug(r),
-                    c = control_rx.recv() => Wake::Control(c),
+                    l = crate::hyprland::next_layout_change(&mut self.layout_events) => Wake::LayoutChanged(l),
                     _ = next_tick(&mut self.tick) => Wake::Tick,
                     s = recv_signal(&signals) => Wake::Signal(s),
                 };
@@ -1033,6 +1045,8 @@ mod linux_daemon {
                         }
                     }
                     Wake::Control(None) => break,
+                    Wake::LayoutChanged(Some(())) => crate::hyprland::request_layout_reload(),
+                    Wake::LayoutChanged(None) => self.layout_events = None,
                     Wake::Tick => self.run_mapper().await,
                     Wake::Signal(Ok(signo)) => {
                         log::info!("Signal {signo} received, shutting down");
@@ -1216,6 +1230,7 @@ mod linux_daemon {
         async fn reload(&mut self) {
             self.release_holds();
             let loaded = tokio::task::spawn_blocking(|| {
+                crate::mapper::reload_layout();
                 let mut cfg = config::Config::load();
                 cfg.codex_micro.normalize();
                 (cfg, detect::detect())

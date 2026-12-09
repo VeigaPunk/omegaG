@@ -77,10 +77,6 @@ pub(super) fn dbus_session_available() -> bool {
         .unwrap_or(false)
 }
 
-/// Show a desktop notification.
-///
-/// Uses `notify-send` when available (the child is reaped); always logs so
-/// the message is never lost on minimal/headless systems.
 pub(crate) fn notify(summary: &str, body: &str) {
     log::info!("[{summary}] {body}");
     match Command::new("notify-send")
@@ -96,7 +92,6 @@ pub(crate) fn notify(summary: &str, body: &str) {
     }
 }
 
-/// Wait for `child` on a detached thread so it never lingers as a zombie.
 fn reap(mut child: Child) {
     std::thread::Builder::new()
         .name("tray-reaper".into())

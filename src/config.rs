@@ -379,6 +379,7 @@ impl Default for TouchpadConfig {
 }
 
 impl Config {
+    #[cfg(any(target_os = "linux", test))]
     /// Whether any profile assigns a non-empty action to the mute button.
     pub fn mute_mapped(&self) -> bool {
         [
