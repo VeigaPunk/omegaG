@@ -1,0 +1,69 @@
+# Build the Linux release tarball for a version tag and attach it to that
+# tag's GitHub Release. Built on Ubuntu 22.04 so the binary runs on glibc
+# 2.35 and newer (Ubuntu 22.04+, Debian 12+, Fedora, Arch).
+#
+# Tarball layout (flat, so `./install.sh` finds the binary next to it):
+#   ds4cc  install.sh  uninstall.sh  70-ds4cc.rules  ds4cc.service
+#   ds4cc.desktop  config.toml  MAPPING.md  README.md  LICENSE
+
+name: Release (Linux)
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build and attach assets to (e.g. v3.3.0)
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  linux-x86_64:
+    runs-on: ubuntu-22.04
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Install Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libudev-dev libxkbcommon-dev pkg-config
+
+      - name: Tag must match the package version
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+          test "v$version" = "$TAG" || { echo "tag $TAG != package version $version" >&2; exit 1; }
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Package
+        run: |
+          name="ds4cc-${TAG#v}-linux-x86_64"
+          mkdir "$name"
+          cp target/release/ds4cc "$name/"
+          cp packaging/linux/install.sh packaging/linux/uninstall.sh \
+             packaging/linux/70-ds4cc.rules packaging/linux/ds4cc.service \
+             packaging/linux/ds4cc.desktop packaging/linux/config.toml "$name/"
+          cp docs/MAPPING.md README.md LICENSE "$name/"
+          strip "$name/ds4cc"
+          tar -czf "$name.tar.gz" "$name"
+          sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
+          ls -l "$name.tar.gz" "$name.tar.gz.sha256"
+
+      - name: Attach to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          files: |
+            ds4cc-*-linux-x86_64.tar.gz
+            ds4cc-*-linux-x86_64.tar.gz.sha256

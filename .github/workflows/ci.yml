@@ -10,7 +10,9 @@ env:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
+    # Pinned: the ubuntu-latest (26.04) image ships without the Ubuntu apt
+    # archive indexed, so libudev-dev / libxkbcommon-dev cannot be installed.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
