@@ -108,44 +108,40 @@ Keybinds are detected automatically on launch (one probe — native on Linux, WS
 
 ## Button Map
 
-This section describes Windows. On Linux every button — including L2, PS,
-Mute and the D-pad — is configurable; see
-[Linux: buttons and defaults](#buttons-and-defaults).
+Every button is a key in `config.toml`, on both systems. The complete
+reference — every button key, every kind of action, key names, long press,
+profiles, recipes and troubleshooting — is the
+**[mapping guide](docs/MAPPING.md)**.
 
-### Fixed (Windows)
+Linux ships its own default map; see
+[Linux: buttons and defaults](#buttons-and-defaults). The Windows defaults:
 
-| Button | Action |
-|---|---|
-| D-pad | Arrow keys (hold to repeat) |
-| Right stick | Scroll (vertical + horizontal) |
-| Left stick / Touchpad | Mouse cursor (mode toggled in tray) |
-| Touchpad press | Mouse left-click |
-| L2 (hold) | Ctrl+Win — Wispr push-to-talk |
-| Mute | Toggle system microphone (DualSense only) |
+| Button | Default | What it does |
+|---|---|---|
+| Cross (×) | `enter` | Enter |
+| Circle (○) | `escape` | Esc |
+| Triangle (△) | `tab` | Tab |
+| Square (□) | `new-window` | tmux: new window |
+| L1 / R1 | `previous-window` / `next-window` | tmux: previous / next window |
+| R2 | `kill-window` | tmux: close window |
+| L2 | `hold:ctrl+super` | holds Ctrl+Win while pressed (Wispr push-to-talk) |
+| L3 | `launcher:godspeed` | types `\| godspeed`, then Enter |
+| R3 | `ctrl+u` | clear line |
+| Share / Options | *(empty)* | unmapped |
+| Touchpad press | `new-window -c ~` | tmux: new window in your home directory; set it to `""` for a left click |
+| D-pad | `repeat:up` … `repeat:right` | arrow keys, repeating while held |
+| PS | `profile:next` | next profile (P1–P4) |
+| Mute | — | toggles the system microphone (DualSense only) |
 
-### Configurable (`[buttons]` in config.toml)
+The right stick scrolls; the left stick and the touchpad move the cursor.
 
-| Button | Default |
-|---|---|
-| Cross (×) | enter |
-| Circle (○) | escape |
-| Triangle (△) | tab |
-| L3 | ctrl+t |
-| R3 | ctrl+u (clear line) |
-| L1 | tmux: previous-window |
-| R1 | tmux: next-window |
-| R2 | tmux: kill-window |
-| Square (□) | tmux: new-window |
-| Share | unmapped |
-| Options | unmapped |
-| Touchpad button | unmapped (active when `[touchpad] enabled = false`) |
-
-A button value can be:
+A button value can be, among others:
 
 1. **A tmux action name** — `"previous-window"` → sends prefix + the key bound to it (auto-detected from your tmux server, falling back to tmux defaults)
 2. **A Claude Code action name** — `"chat:cycleMode"` → sends the key from `~/.claude/keybindings.json`
-3. **A direct key combo** — `"ctrl+g"`, `"Shift+7"`
-4. **Empty string** — unmapped
+3. **A key combo or sequence** — `"ctrl+g"`, `"Shift+7"`, `"ctrl+b n"`
+4. **Text, a timed macro, a command, a mouse button** — `"line:/export"`, `"macro:+f5 ~100 -f5"`, `"exec:firefox"`, `"mouse:right"`
+5. **Empty string** — unmapped
 
 ---
 

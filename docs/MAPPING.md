@@ -22,7 +22,7 @@ A minimal safe first edit is:
 share = "ctrl+shift+p"
 ```
 
-All button assignments not shown in that fragment keep their existing defaults. Put an intentionally invalid example in a plain `text` block, not a `toml` block.
+All button assignments not shown in that fragment keep their existing defaults.
 
 ### Invalid values
 
@@ -32,7 +32,7 @@ Malformed TOML has a different consequence. The complete file cannot be loaded, 
 
 ### Test changes without injecting input
 
-On Linux, use `ds4cc --dry-run --verbose` in a development environment where no live user daemon holds the instance lock. Stop a development instance normally before starting another; only one copy can run per user and a second exits with `ds4cc is already running (pid N)`. If you are actively using the installed daemon for this session, inspect its configuration and journal with **Reload config** instead of trying to start a second one.
+On Linux, `ds4cc --dry-run --verbose` shows what each press would do without doing it. Only one copy of omegaG can run per user, so stop the service first (`systemctl --user stop ds4cc`), run the dry run in a terminal, then start the service again. A second copy started while the service is running exits with `ds4cc is already running (pid N)`.
 
 | Means of testing | What it tells you |
 |---|---|
