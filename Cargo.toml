@@ -16,16 +16,15 @@ log = "0.4"
 libc = "0.2"
 env_logger = "0.11"
 image = { version = "0.25", default-features = false, features = ["png", "ico"] }
-ureq = "3"
 
 [target.'cfg(windows)'.dependencies]
 hidapi = { version = "2.6", features = ["windows-native"] }
 windows-sys = { version = "0.59", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_System_Console"] }
 windows = { version = "0.58", features = ["Win32_System_Com", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_Foundation"] }
 tray-icon = "0.21"
+ureq = "3"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-hidapi = { version = "2.6", features = ["linux-static-hidraw"] }
 evdev = { version = "0.13", features = ["tokio"] }
 udev = "0.9"
 xkbcommon = { version = "0.9", default-features = false }

@@ -22,7 +22,10 @@ pub struct Mods {
 
 impl Mods {
     fn rank(self) -> (u8, u8) {
-        (u8::from(self.shift) + u8::from(self.altgr), u8::from(self.altgr))
+        (
+            u8::from(self.shift) + u8::from(self.altgr),
+            u8::from(self.altgr),
+        )
     }
 }
 
@@ -74,8 +77,7 @@ impl CharMap {
     fn insert_controls(&mut self) {
         self.chars
             .insert(' ', (KeyCode::KEY_SPACE, Mods::default()));
-        self.chars
-            .insert('\t', (KeyCode::KEY_TAB, Mods::default()));
+        self.chars.insert('\t', (KeyCode::KEY_TAB, Mods::default()));
         self.chars
             .insert('\n', (KeyCode::KEY_ENTER, Mods::default()));
     }
@@ -108,6 +110,7 @@ impl Default for LayoutSpec {
 ///
 /// Invalid RMLVO data produces a map containing only Space, Tab and Return;
 /// callers can still apply their normal US-key fallback for other characters.
+#[cfg(test)]
 pub fn build_map(layout: &str, variant: &str, options: &str) -> CharMap {
     build_map_rmlvo(&LayoutSpec {
         layout: layout.to_owned(),
@@ -120,9 +123,15 @@ pub fn build_map(layout: &str, variant: &str, options: &str) -> CharMap {
 fn build_map_rmlvo(spec: &LayoutSpec) -> CharMap {
     let mut map = CharMap::default();
     map.insert_controls();
-    if [&spec.rules, &spec.model, &spec.layout, &spec.variant, &spec.options]
-        .into_iter()
-        .any(|name| name.contains('\0'))
+    if [
+        &spec.rules,
+        &spec.model,
+        &spec.layout,
+        &spec.variant,
+        &spec.options,
+    ]
+    .into_iter()
+    .any(|name| name.contains('\0'))
     {
         log::warn!("keymap: RMLVO names may not contain NUL bytes");
         return map;
@@ -159,9 +168,27 @@ fn build_map_rmlvo(spec: &LayoutSpec) -> CharMap {
     };
     let masks = [
         (Mods::default(), Some(0)),
-        (Mods { shift: true, altgr: false }, shift),
-        (Mods { shift: false, altgr: true }, altgr),
-        (Mods { shift: true, altgr: true }, both),
+        (
+            Mods {
+                shift: true,
+                altgr: false,
+            },
+            shift,
+        ),
+        (
+            Mods {
+                shift: false,
+                altgr: true,
+            },
+            altgr,
+        ),
+        (
+            Mods {
+                shift: true,
+                altgr: true,
+            },
+            both,
+        ),
     ];
 
     let mut state = xkb::State::new(&keymap);
@@ -283,7 +310,10 @@ pub fn detect_layout() -> LayoutSpec {
 }
 
 fn hyprland_layout() -> Option<LayoutSpec> {
-    let output = Command::new("hyprctl").args(["-j", "devices"]).output().ok()?;
+    let output = Command::new("hyprctl")
+        .args(["-j", "devices"])
+        .output()
+        .ok()?;
     if !output.status.success() {
         return None;
     }
@@ -388,18 +418,39 @@ mod tests {
         assert_eq!(entry(&map, '\\'), (KeyCode::KEY_BACKSLASH, Mods::default()));
         assert_eq!(
             entry(&map, '|'),
-            (KeyCode::KEY_BACKSLASH, Mods { shift: true, altgr: false })
+            (
+                KeyCode::KEY_BACKSLASH,
+                Mods {
+                    shift: true,
+                    altgr: false
+                }
+            )
         );
         assert_eq!(entry(&map, '['), (KeyCode::KEY_LEFTBRACE, Mods::default()));
         assert_eq!(entry(&map, '`'), (KeyCode::KEY_GRAVE, Mods::default()));
         assert_eq!(
             entry(&map, '~'),
-            (KeyCode::KEY_GRAVE, Mods { shift: true, altgr: false })
+            (
+                KeyCode::KEY_GRAVE,
+                Mods {
+                    shift: true,
+                    altgr: false
+                }
+            )
         );
-        assert_eq!(entry(&map, '\''), (KeyCode::KEY_APOSTROPHE, Mods::default()));
+        assert_eq!(
+            entry(&map, '\''),
+            (KeyCode::KEY_APOSTROPHE, Mods::default())
+        );
         assert_eq!(
             entry(&map, '"'),
-            (KeyCode::KEY_APOSTROPHE, Mods { shift: true, altgr: false })
+            (
+                KeyCode::KEY_APOSTROPHE,
+                Mods {
+                    shift: true,
+                    altgr: false
+                }
+            )
         );
         assert_eq!(map.get('ç'), None);
         assert_eq!(map.get('ã'), None);
@@ -412,9 +463,18 @@ mod tests {
     fn br_abnt2_matches_xkbcli_direct_access_table() {
         let map = build_map("br", "", "compose:caps");
         let no = Mods::default();
-        let shift = Mods { shift: true, altgr: false };
-        let altgr = Mods { shift: false, altgr: true };
-        let both = Mods { shift: true, altgr: true };
+        let shift = Mods {
+            shift: true,
+            altgr: false,
+        };
+        let altgr = Mods {
+            shift: false,
+            altgr: true,
+        };
+        let both = Mods {
+            shift: true,
+            altgr: true,
+        };
 
         assert_eq!(entry(&map, ';'), (KeyCode::KEY_SLASH, no));
         assert_eq!(entry(&map, '/'), (KeyCode::KEY_RO, no));
@@ -475,7 +535,10 @@ mod tests {
         );
         let map = build_map("br", "", "compose:caps");
         println!("BR ASCII PUNCTUATION (evdev code; Shift/AltGr):");
-        for c in (0x21_u8..=0x7e).map(char::from).filter(char::is_ascii_punctuation) {
+        for c in (0x21_u8..=0x7e)
+            .map(char::from)
+            .filter(char::is_ascii_punctuation)
+        {
             match map.get(c) {
                 Some((code, mods)) => println!(
                     "{c:?} => {} (0x{:02x}) shift={} altgr={}",

@@ -25,6 +25,7 @@ const CRC32_TABLE: [u32; 256] = {
     table
 };
 
+#[cfg(any(windows, test))]
 pub const SEED_INPUT: u8 = 0xA1;
 pub const SEED_OUTPUT: u8 = 0xA2;
 
@@ -40,6 +41,7 @@ pub fn calc(seed: u8, data: &[u8]) -> u32 {
     crc ^ 0xFFFF_FFFF
 }
 
+#[cfg(any(windows, test))]
 /// Validate that the last 4 bytes of `report` match the CRC-32 of the preceding bytes.
 pub fn validate(seed: u8, report: &[u8]) -> bool {
     if report.len() < 4 {

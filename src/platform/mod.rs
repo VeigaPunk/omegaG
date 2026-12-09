@@ -1,20 +1,12 @@
 //! Platform abstraction layer.
 //!
-//! The OS-neutral pieces (the [`Injector`] trait and [`InjectError`]) live
-//! here; per-OS implementations are re-exported behind `cfg`:
-//!
-//! - Windows: [`win_impl`] — thin adapters over the existing registry /
-//!   Core Audio / `%APPDATA%` code (behavior unchanged). The Windows
-//!   `Injector` implementation (`WinInjector`) is owned by `mapper.rs`.
-//! - Linux: [`linux`] — uinput/evdev injection, pactl/wpctl mic, systemd
-//!   user + XDG autostart, XDG paths.
-//!
-//! Unicode *text* goes through [`Injector::type_text`] first (Linux: typed
-//! from the active xkb keymap on the same virtual keyboard); when that
-//! returns `false` the mapper falls back to its platform text path
-//! (SendInput KEYEVENTF_UNICODE on Windows, wtype/xdotool on Linux).
+//! Linux implements uinput/evdev injection, pactl/wpctl mic, systemd user +
+//! XDG autostart, and XDG paths; Windows has no platform adapter surface.
+//! Unicode text goes through [`Injector::type_text`] first on Linux, with the
+//! mapper's platform text path as fallback.
 
 use crate::keys::Key;
+#[cfg(any(target_os = "linux", test))]
 use std::fmt;
 
 #[cfg(windows)]
@@ -29,17 +21,15 @@ pub use linux::*;
 
 /// Synthetic input device (keyboard + mouse) used by the mapper to emit
 /// resolved shortcut actions.
-///
-/// Combo semantics (both OSes, matching the legacy SendInput ordering):
-/// `combo(&[Ctrl, Shift, B])` presses keys in order, then releases them in
-/// reverse order. `key_down`/`key_up` hold keys without auto-release (d-pad
-/// hold-repeat). `wheel(vertical, horizontal)` takes wheel-delta units
-/// (positive = up/right), the same convention the mapper uses for Windows
-/// SendInput; per-OS implementations convert units/sign internally.
+/// Key combos are executed as staged presses/releases by the mapper.
+/// `key_down`/`key_up` hold keys without auto-release (d-pad hold-repeat).
+/// `wheel(vertical, horizontal)` takes wheel-delta units (positive = up/right),
+/// the same convention the mapper uses for Windows SendInput.
 pub trait Injector: Send {
-    /// Press keys in order, release in reverse (modifiers held around the
-    /// main key).
-    fn combo(&mut self, keys: &[Key]);
+    /// Re-read the active keyboard layout (Linux: rebuild the xkb char map).
+    /// Platforms without layout caching need not do anything.
+    #[cfg(any(target_os = "linux", test))]
+    fn reload_layout(&mut self) {}
     /// Hold a key down (no auto-release).
     fn key_down(&mut self, k: Key);
     /// Release a held key.
@@ -56,6 +46,8 @@ pub trait Injector: Send {
     fn mouse_button(&mut self, _button: MouseButton, _pressed: bool) {}
     /// Type literal text. Returns `true` only when every character was
     /// emitted; `false` (default) tells the caller to use its fallback path.
+    /// Windows never calls it: SendInput KEYEVENTF_UNICODE types any text.
+    #[cfg(any(target_os = "linux", test))]
     fn type_text(&mut self, _text: &str) -> bool {
         false
     }
@@ -68,25 +60,22 @@ pub enum MouseButton {
     Right,
     Middle,
 }
-
+#[cfg(any(target_os = "linux", test))]
 /// Failure to create an [`Injector`]. Recoverable: the daemon keeps running
 /// with injection disabled (feature-degraded, not fatal).
 #[derive(Debug)]
 pub enum InjectError {
-    /// /dev/uinput is missing or not writable. The message carries the exact
-    /// remediation steps for the user.
     UinputUnavailable(String),
-    /// Any other platform-specific failure.
-    Platform(String),
 }
 
+#[cfg(any(target_os = "linux", test))]
 impl fmt::Display for InjectError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             InjectError::UinputUnavailable(msg) => write!(f, "uinput unavailable: {msg}"),
-            InjectError::Platform(msg) => write!(f, "injector error: {msg}"),
         }
     }
 }
 
+#[cfg(any(target_os = "linux", test))]
 impl std::error::Error for InjectError {}
