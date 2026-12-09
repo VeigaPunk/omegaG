@@ -9,8 +9,8 @@ reaches your desktop while the tests run.
 | File | Purpose |
 |---|---|
 | `uhid_dualsense.py` | Virtual USB DualSense on `/dev/uhid` (needs root). Carries the real report descriptor, answers the kernel's probe, is driven by text lines on a control FIFO, and logs the output reports it receives (rumble, LEDs). |
-| `capture_virtual_input.py` | Grabs the daemon's `ds4cc-virtual-input` device exclusively and prints one JSON line per event. |
-| `run_e2e.py` | Scenario runner: 25 assertions — mapping grammar, process commands, cursor, scroll, profiles, LEDs, rumble, gyro, mute, SIGTERM release. |
+| `capture_virtual_input.py` | Grabs the daemon's `ds4cc-virtual-input` device exclusively and prints one JSON line per event, with read time `t` (monotonic) and kernel timestamp `kt` (exact gaps between injected events). |
+| `run_e2e.py` | Scenario runner: 41 assertions — the built-in omp profile (macro event order and timing, long press, touchpad tap/hold, workspace cycling, touchpad acceleration), mapping grammar, process commands, cursor, scroll, profiles, LEDs, rumble, gyro, mute, SIGTERM release. |
 | `measure_idle.sh` | CPU time and wakeups of a running daemon over a window. |
 | `capture_fixtures.py` | Reads the descriptor and probe feature reports from a real DualSense. Read-only: writes nothing to the controller. |
 
@@ -66,9 +66,21 @@ tools/linux-e2e/run_e2e.py                  # [--binary path/to/ds4cc]
 The runner starts the virtual pad with `sudo` (streaming 250 reports/s like
 real hardware), writes a test config under `<working directory>/xdg`, starts
 the daemon with `--no-tray --verbose --device <virtual pad id>`, and prints
-`PASS`/`FAIL` per step followed by `N/25 passed`. It exits non-zero on any
+`PASS`/`FAIL` per step followed by `N/41 passed`. It exits non-zero on any
 failure. Logs stay in the working directory: `daemon.log`, `uhid.log`,
-`capture.jsonl`.
+`capture.jsonl`, `hyprctl.log`.
+
+P1 runs on the built-in Linux omp map (only `mute`, `l2_full` and
+`dpad_left` are overridden as test hooks); P2 (`[profile_1]`) covers the rest
+of the grammar. Macro timing is asserted on kernel timestamps: each `~N` wait
+must show up as a gap of at least N−1 ms.
+
+Workspace cycling never touches your desktop: the runner puts a fake
+`hyprctl` first on the daemon's `PATH` (`<working directory>/fakebin`). It
+answers `-j activeworkspace` from `<working directory>/hypr-ws`, records every
+`dispatch` in `hyprctl.log` without forwarding it, and passes every other
+call to the real `hyprctl` (the daemon issues only the read-only `-j devices`
+there, for the keyboard layout).
 
 ### Without sudo in the runner
 
