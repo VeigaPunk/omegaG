@@ -212,6 +212,8 @@ fn virtual_dualsense_round_trip_over_evdev() {
 
     // Verify VID/PID match Sony DualSense, as the daemon's detection expects.
     let mut reader = evdev::Device::open(&path).expect("open virtual DualSense node");
+    // Exclusive grab so games/Steam never see the synthetic gamepad input.
+    reader.grab().expect("grab virtual DualSense node");
     let rid = reader.input_id();
     assert_eq!(rid.vendor(), 0x054c, "vendor ID must be Sony");
     assert_eq!(rid.product(), 0x0ce6, "product ID must be DualSense");
@@ -281,6 +283,9 @@ fn virtual_keyboard_injection_round_trip() {
         .find(|(_, d)| d.name() == Some("ds4cc-test-virtual-input"))
         .expect("virtual keyboard must appear in evdev enumeration");
     let mut reader = evdev::Device::open(&path).expect("open virtual keyboard node");
+    // Exclusive grab BEFORE emitting: the compositor must never receive the
+    // test's Ctrl+Enter (it would land in whatever window has focus).
+    reader.grab().expect("grab virtual keyboard node");
 
     // Ctrl+Enter, pressed in order, released in reverse (mapper semantics).
     let combo = [

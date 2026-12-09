@@ -136,7 +136,18 @@ mod tests {
             other => panic!("expected Held, got {other:?}"),
         }
         drop(first);
-        let again = acquire_in(&dir).expect("lock free after drop");
+        // Other tests in this binary spawn processes concurrently; a child
+        // forked before `drop` briefly shares the lock's open file
+        // description until it execs (O_CLOEXEC), keeping the flock held for
+        // that instant. Retry within a bounded window instead of racing it.
+        let again = (0..50)
+            .find_map(|_| {
+                acquire_in(&dir).ok().or_else(|| {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                    None
+                })
+            })
+            .expect("lock free after drop");
         drop(again);
         std::fs::remove_dir_all(&dir).unwrap();
     }
