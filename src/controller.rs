@@ -21,8 +21,10 @@ const DUALSENSE_EDGE_PID: u16 = 0x0DF2;
 const DS4_V1_PID: u16 = 0x05C4;
 const DS4_V2_PID: u16 = 0x09CC;
 
-/// HID usage page and usage for gamepad collections.
+/// HID usage page and usage for gamepad collections (hidapi discovery, Windows).
+#[cfg(windows)]
 pub const GAMEPAD_USAGE_PAGE: u16 = 0x01; // Generic Desktop
+#[cfg(windows)]
 pub const GAMEPAD_USAGE: u16 = 0x05; // Game Pad
 
 /// Identify controller type from VID/PID. Returns None for unknown devices.

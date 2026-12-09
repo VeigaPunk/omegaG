@@ -9,15 +9,19 @@
 //! 2. **Virtual evdev device** — create a virtual DualSense gamepad via
 //!    `/dev/uinput` (`evdev::uinput::VirtualDevice`), verify it is
 //!    enumerable by name/VID/PID like the real hardware, then emit button
-//!    and stick events on it and read them back from its
-//!    `/dev/input/eventN` node. This proves the uinput/evdev input path the
-//!    daemon depends on works end-to-end in CI. Skips (with a message) when
-//!    `/dev/uinput` is unavailable or not writable, e.g. unprivileged
+//!    and stick events on it, read them back from its `/dev/input/eventN`
+//!    node and decode them with the daemon's own event applier
+//!    (`platform/linux/device.rs` `FrameAssembler`). Skips (with a message)
+//!    when `/dev/uinput` is unavailable or not writable, e.g. unprivileged
 //!    containers.
 //!
-//! The parser modules are included by path because this crate is a binary
-//! without a lib target; `input.rs` only depends on `controller.rs` and
-//! `crc32.rs`, so the three files compile standalone here.
+//! 3. **Event applier** — a synthetic kernel event sequence (gamepad +
+//!    touchpad nodes, as `hid-playstation` emits them) through the applier.
+//!    Always runs.
+//!
+//! The modules are included by path because this crate is a binary without
+//! a lib target; `input.rs`/`output.rs`/`device.rs` only depend on
+//! `controller.rs` and `crc32.rs`, so they compile standalone here.
 
 #[path = "../src/controller.rs"]
 mod controller;
@@ -26,8 +30,56 @@ mod crc32;
 #[allow(dead_code)]
 #[path = "../src/input.rs"]
 mod input;
+#[allow(dead_code)]
+#[path = "../src/output.rs"]
+mod output;
+#[allow(dead_code)]
+#[path = "../src/platform/linux/device.rs"]
+mod device;
 
 use controller::{ConnectionType, ControllerType};
+use device::{FrameAssembler, NodeKind};
+
+#[test]
+fn synthetic_kernel_events_build_unified_input() {
+    use evdev::{AbsoluteAxisCode as A, EventType, KeyCode as K};
+    let key = EventType::KEY.0;
+    let abs = EventType::ABSOLUTE.0;
+    let syn = (EventType::SYNCHRONIZATION.0, 0, 0);
+    let mut fa = FrameAssembler::default();
+    let gamepad = [
+        (key, K::BTN_SOUTH.0, 1),
+        (key, K::BTN_TL2.0, 1),
+        (abs, A::ABS_Z.0, 255),
+        (abs, A::ABS_X.0, 0),
+        (abs, A::ABS_HAT0Y.0, -1),
+        syn,
+    ];
+    let touchpad = [
+        (abs, A::ABS_MT_SLOT.0, 0),
+        (abs, A::ABS_MT_TRACKING_ID.0, 3),
+        (abs, A::ABS_MT_POSITION_X.0, 960),
+        (abs, A::ABS_MT_POSITION_Y.0, 540),
+        (key, K::BTN_LEFT.0, 1),
+        syn,
+    ];
+    let mut last = None;
+    for (ty, code, value) in gamepad {
+        last = fa.apply(NodeKind::Gamepad, ty, code, value).or(last);
+    }
+    for (ty, code, value) in touchpad {
+        last = fa.apply(NodeKind::Touchpad, ty, code, value).or(last);
+    }
+    let input = last.expect("SYN_REPORT commits a frame");
+    assert!(input.buttons.cross && input.buttons.l2 && input.buttons.touchpad);
+    assert_eq!(input.buttons.dpad, input::DPad::Up);
+    assert_eq!(input.l2_analog, 255);
+    assert_eq!(input.left_stick, (0, 128));
+    assert!(input.touchpad[0].active);
+    assert_eq!((input.touchpad[0].x, input.touchpad[0].y), (960, 540));
+    assert!(!input.touchpad[1].active);
+    assert_eq!(input.gyro, None);
+}
 
 /// Build a 64-byte DualSense USB input report (Report ID 0x01 already
 /// stripped, per the parser's contract) with the given sticks and the
@@ -153,7 +205,10 @@ fn virtual_dualsense_round_trip_over_evdev() {
     let (path, _) = evdev::enumerate()
         .find(|(_, d)| d.name() == Some("DualSense Wireless Controller"))
         .expect("virtual DualSense must appear in evdev enumeration");
-    assert!(path.starts_with("/dev/input/event"), "unexpected node {path:?}");
+    assert!(
+        path.to_string_lossy().starts_with("/dev/input/event"),
+        "unexpected node {path:?}"
+    );
 
     // Verify VID/PID match Sony DualSense, as the daemon's detection expects.
     let mut reader = evdev::Device::open(&path).expect("open virtual DualSense node");
@@ -170,29 +225,24 @@ fn virtual_dualsense_round_trip_over_evdev() {
     ];
     vdev.emit(&press).expect("emit gamepad events");
 
-    // Drain until we have seen both events (bounded so a broken setup
+    // Drain until the applier has committed both (bounded so a broken setup
     // fails instead of hanging).
-    let mut saw_cross = false;
-    let mut saw_stick = false;
+    let mut fa = FrameAssembler::default();
+    let mut decoded = None;
     for _ in 0..100 {
         for ev in reader.fetch_events().expect("read back events") {
-            if ev.event_type() == EventType::KEY && ev.code() == KeyCode::BTN_SOUTH.0 && ev.value() == 1 {
-                saw_cross = true;
-            }
-            if ev.event_type() == EventType::ABSOLUTE
-                && ev.code() == AbsoluteAxisCode::ABS_X.0
-                && ev.value() == 10
-            {
-                saw_stick = true;
+            if let Some(frame) = fa.apply(NodeKind::Gamepad, ev.event_type().0, ev.code(), ev.value()) {
+                decoded = Some(frame);
             }
         }
-        if saw_cross && saw_stick {
+        if decoded.is_some() {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
-    assert!(saw_cross, "Cross button press must round-trip through evdev");
-    assert!(saw_stick, "stick movement must round-trip through evdev");
+    let decoded = decoded.expect("events must round-trip through evdev");
+    assert!(decoded.buttons.cross, "Cross button press must round-trip");
+    assert_eq!(decoded.left_stick.0, 10, "stick movement must round-trip");
 }
 
 /// The daemon's own virtual keyboard must also work headlessly: inject a

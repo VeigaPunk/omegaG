@@ -45,7 +45,8 @@
 use crate::controller::{ConnectionType, ControllerType};
 use crate::crc32;
 
-/// Desired output state to send to the controller.
+/// Desired output state to send to the controller (Windows output loop).
+#[cfg(windows)]
 #[derive(Debug, Clone, Copy, Default)]
 pub struct OutputState {
     pub lightbar_r: u8,
@@ -62,6 +63,7 @@ pub struct OutputState {
 }
 
 /// Build an output report. Returns the report as a Vec<u8> ready to write via HID.
+#[cfg(windows)]
 pub fn build_report(
     ct: ControllerType,
     conn: ConnectionType,
@@ -86,6 +88,7 @@ pub fn build_report(
 
 /// DualSense USB output report — matches DS4Windows byte layout exactly.
 /// Total: 48 bytes. Report ID 0x02.
+#[cfg(windows)]
 fn build_dualsense_usb(state: &OutputState) -> Vec<u8> {
     let mut buf = vec![0u8; 48];
     buf[0] = 0x02; // report ID
@@ -106,6 +109,7 @@ fn build_dualsense_usb(state: &OutputState) -> Vec<u8> {
 
 /// DualSense BT output report — matches DS4Windows byte layout exactly.
 /// Total: 78 bytes. Report ID 0x31. DS4W uses [1]=0x02 fixed tag (no sequence).
+#[cfg(windows)]
 fn build_dualsense_bt(state: &OutputState, _seq: &mut u8) -> Vec<u8> {
     let mut buf = vec![0u8; 78];
     buf[0] = 0x31; // report ID
@@ -129,6 +133,7 @@ fn build_dualsense_bt(state: &OutputState, _seq: &mut u8) -> Vec<u8> {
     buf
 }
 
+#[cfg(windows)]
 fn build_ds4_usb(state: &OutputState) -> Vec<u8> {
     let mut buf = vec![0u8; 32];
     buf[0] = 0x05; // report ID
@@ -141,6 +146,7 @@ fn build_ds4_usb(state: &OutputState) -> Vec<u8> {
     buf
 }
 
+#[cfg(windows)]
 fn build_ds4_bt(state: &OutputState) -> Vec<u8> {
     let mut buf = vec![0u8; 79];
     buf[0] = 0x11; // report ID
@@ -158,7 +164,179 @@ fn build_ds4_bt(state: &OutputState) -> Vec<u8> {
     buf
 }
 
+/// The only controller outputs the Linux daemon owns: the single RGB
+/// lightbar zone and the five player-indicator dots (DP §4, CS §1).
+///
+/// Reports built from this set carry **only** the lightbar and player-LED
+/// valid flags, so they never stop kernel `FF_RUMBLE`, reset adaptive
+/// triggers another client configured, or fight the kernel's mute LED.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OwnedOutput {
+    pub lightbar: [u8; 3],
+    /// Player-indicator bitmask, bits 0–4 (DualSense only; DS4 has none).
+    pub player_leds: u8,
+}
+
+/// DualSense `valid_flag1` bits (kernel `hid-playstation.c`).
+const DS_FLAG1_LIGHTBAR: u8 = 0x04;
+const DS_FLAG1_PLAYER_LEDS: u8 = 0x10;
+/// DS4 `valid_flag0` lightbar bit (kernel `DS4_OUTPUT_VALID_FLAG0_LED`).
+const DS4_FLAG0_LED: u8 = 0x02;
+
+/// Build an output report that sets only [`OwnedOutput`].
+///
+/// DualSense Bluetooth framing follows the existing DS4Windows builder
+/// (`[1] = 0x02`, common block at `[2]`, no sequence number). The kernel
+/// driver instead writes `[1] = seq << 4`, `[2] = 0x10`, common block at
+/// `[3]` (DP §4 "BT output framing: conflicting evidence"); both are
+/// reported to work and neither has been verified on BT hardware here.
+pub fn build_owned_report(ct: ControllerType, conn: ConnectionType, out: &OwnedOutput) -> Vec<u8> {
+    let [r, g, b] = out.lightbar;
+    match (ct, conn) {
+        (ControllerType::DualSense | ControllerType::DualSenseEdge, ConnectionType::Usb) => {
+            let mut buf = vec![0u8; 48];
+            buf[0] = 0x02;
+            buf[2] = DS_FLAG1_LIGHTBAR | DS_FLAG1_PLAYER_LEDS;
+            buf[44] = out.player_leds & 0x1F;
+            buf[45] = r;
+            buf[46] = g;
+            buf[47] = b;
+            buf
+        }
+        (ControllerType::DualSense | ControllerType::DualSenseEdge, ConnectionType::Bluetooth) => {
+            let mut buf = vec![0u8; 78];
+            buf[0] = 0x31;
+            buf[1] = 0x02;
+            buf[3] = DS_FLAG1_LIGHTBAR | DS_FLAG1_PLAYER_LEDS;
+            buf[45] = out.player_leds & 0x1F;
+            buf[46] = r;
+            buf[47] = g;
+            buf[48] = b;
+            let crc_offset = buf.len() - 4;
+            crc32::stamp(crc32::SEED_OUTPUT, &mut buf, crc_offset);
+            buf
+        }
+        (ControllerType::Ds4V1 | ControllerType::Ds4V2, ConnectionType::Usb) => {
+            let mut buf = vec![0u8; 32];
+            buf[0] = 0x05;
+            buf[1] = DS4_FLAG0_LED;
+            buf[6] = r;
+            buf[7] = g;
+            buf[8] = b;
+            buf
+        }
+        (ControllerType::Ds4V1 | ControllerType::Ds4V2, ConnectionType::Bluetooth) => {
+            let mut buf = vec![0u8; 79];
+            buf[0] = 0x11;
+            buf[1] = 0x80;
+            buf[3] = DS4_FLAG0_LED;
+            buf[8] = r;
+            buf[9] = g;
+            buf[10] = b;
+            let crc_offset = buf.len() - 4;
+            crc32::stamp(crc32::SEED_OUTPUT, &mut buf, crc_offset);
+            buf
+        }
+    }
+}
+
+/// Change-only output policy: remembers the last state the controller
+/// accepted so identical states are never rewritten.
+#[derive(Debug, Default)]
+pub struct OutputTracker {
+    last: Option<OwnedOutput>,
+}
+
+impl OutputTracker {
+    /// True when `desired` differs from what was last written successfully.
+    pub fn needs_write(&self, desired: &OwnedOutput) -> bool {
+        self.last.as_ref() != Some(desired)
+    }
+
+    /// Record a successful write. Failed writes are not recorded, so the next
+    /// change (or reconnect) retries.
+    pub fn mark_written(&mut self, written: OwnedOutput) {
+        self.last = Some(written);
+    }
+}
+
 #[cfg(test)]
+mod owned_tests {
+    use super::*;
+
+    const OUT: OwnedOutput = OwnedOutput {
+        lightbar: [10, 20, 30],
+        player_leds: 0x15,
+    };
+
+    #[test]
+    fn dualsense_usb_sets_only_lightbar_and_player_flags() {
+        let r = build_owned_report(ControllerType::DualSense, ConnectionType::Usb, &OUT);
+        assert_eq!(r.len(), 48);
+        assert_eq!(r[0], 0x02);
+        assert_eq!(r[1], 0x00, "valid_flag0: no rumble/haptics/trigger bits");
+        assert_eq!(r[2], 0x14, "valid_flag1: lightbar | player LEDs only");
+        assert_eq!(r[39], 0x00, "valid_flag2: no lightbar setup / vibration v2");
+        assert_eq!((r[3], r[4]), (0, 0), "motors untouched");
+        assert_eq!(r[9], 0, "mute LED untouched");
+        assert_eq!(&r[44..48], &[0x15, 10, 20, 30]);
+        let set: Vec<usize> = (0..r.len()).filter(|&i| r[i] != 0).collect();
+        assert_eq!(set, vec![0, 2, 44, 45, 46, 47]);
+    }
+
+    #[test]
+    fn dualsense_bt_sets_only_lightbar_and_player_flags_with_crc() {
+        let r = build_owned_report(ControllerType::DualSenseEdge, ConnectionType::Bluetooth, &OUT);
+        assert_eq!(r.len(), 78);
+        assert_eq!((r[0], r[1], r[2], r[3]), (0x31, 0x02, 0x00, 0x14));
+        assert_eq!(r[40], 0x00);
+        assert_eq!(&r[45..49], &[0x15, 10, 20, 30]);
+        assert!(crc32::validate(crc32::SEED_OUTPUT, &r));
+        let set: Vec<usize> = (0..74).filter(|&i| r[i] != 0).collect();
+        assert_eq!(set, vec![0, 1, 3, 45, 46, 47, 48]);
+    }
+
+    #[test]
+    fn player_mask_is_limited_to_five_dots() {
+        let out = OwnedOutput {
+            lightbar: [0; 3],
+            player_leds: 0xFF,
+        };
+        let r = build_owned_report(ControllerType::DualSense, ConnectionType::Usb, &out);
+        assert_eq!(r[44], 0x1F);
+    }
+
+    #[test]
+    fn ds4_sets_only_led_flag() {
+        let usb = build_owned_report(ControllerType::Ds4V2, ConnectionType::Usb, &OUT);
+        assert_eq!((usb.len(), usb[0], usb[1]), (32, 0x05, 0x02));
+        assert_eq!((usb[4], usb[5]), (0, 0));
+        assert_eq!(&usb[6..9], &[10, 20, 30]);
+        let bt = build_owned_report(ControllerType::Ds4V1, ConnectionType::Bluetooth, &OUT);
+        assert_eq!((bt.len(), bt[0], bt[3]), (79, 0x11, 0x02));
+        assert_eq!((bt[6], bt[7]), (0, 0));
+        assert!(crc32::validate(crc32::SEED_OUTPUT, &bt));
+    }
+
+    #[test]
+    fn tracker_writes_only_on_change_and_retries_failures() {
+        let mut t = OutputTracker::default();
+        assert!(t.needs_write(&OUT), "first state after connect is written");
+        // Write failed: nothing recorded, so the same state is still due.
+        assert!(t.needs_write(&OUT));
+        t.mark_written(OUT);
+        assert!(!t.needs_write(&OUT), "identical state is never rewritten");
+        let next = OwnedOutput {
+            player_leds: 0x0A,
+            ..OUT
+        };
+        assert!(t.needs_write(&next));
+        t.mark_written(next);
+        assert!(t.needs_write(&OUT));
+    }
+}
+
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
 
