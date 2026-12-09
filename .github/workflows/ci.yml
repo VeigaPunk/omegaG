@@ -20,7 +20,9 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libudev-dev libusb-1.0-0-dev pkg-config
+          # libudev: hotplug monitor; libxkbcommon + xkb-data: layout-aware
+          # key lowering (tests build the `us` and `br` keymaps).
+          sudo apt-get install -y libudev-dev libxkbcommon-dev xkb-data pkg-config
 
       - name: Cache cargo
         uses: actions/cache@v4
@@ -38,14 +40,34 @@ jobs:
       - name: Enable uinput for headless input tests
         run: |
           sudo modprobe uinput
-          # The virtual-device tests create/read uinput devices; udev's
-          # default rule makes /dev/uinput root-only, so open it up for
-          # the test run (CI-only, ephemeral runner).
+          # The virtual-device tests create uinput devices and read them back
+          # from /dev/input/eventN. Both are root-only by default, so open
+          # them up for the test run (CI-only, ephemeral runner).
+          echo 'SUBSYSTEM=="input", KERNEL=="event*", MODE="0666"' | sudo tee /etc/udev/rules.d/99-ci-input.rules
+          sudo udevadm control --reload
           sudo chmod a+rw /dev/uinput
           ls -l /dev/uinput
 
       - name: Run test suite
         run: cargo test --verbose -- --nocapture
+
+  windows-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust (stable) with the Windows GNU target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+
+      - name: Install MinGW
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mingw-w64
+
+      - name: Type-check the Windows build
+        run: cargo check --target x86_64-pc-windows-gnu
 
   website-checks:
     runs-on: ubuntu-latest
