@@ -1,56 +1,61 @@
-/// System tray icon — platform dispatch.
-///
-/// Both OSes share the same entry point: [`spawn`] creates a channel and
-/// launches a dedicated `tray` std thread running [`run`], which dispatches
-/// to the platform implementation:
-///
-///   * Windows (`win` module): tray-icon crate + Win32 message pump.
-///   * Linux (`tray_linux.rs`): ksni StatusNotifierItem (blocking API).
-///
-/// The async runtime sends [`TrayCmd`] messages to update menu state.
+//! System tray icon — platform dispatch.
+//!
+//!   * Windows (`win` module): tray-icon crate + Win32 message pump, driven
+//!     by [`spawn`] / [`TrayCmd`].
+//!   * Linux (`tray_linux.rs`): ksni StatusNotifierItem, a view of the
+//!     daemon's [`crate::status::Status`] that sends
+//!     [`crate::status::ControlCmd`] back, started by [`spawn_linux`].
+#[cfg(windows)]
 use std::sync::{Arc, atomic::AtomicBool, mpsc};
 
 /// Commands from the async runtime to the tray thread.
+#[cfg(windows)]
 pub enum TrayCmd {
     SetStickMode(bool),
 }
 
 /// Spawn the tray icon on a background thread. Returns a channel sender.
-///
-/// This is the single entry point `main()` uses on every OS.
+#[cfg(windows)]
 pub fn spawn(mouse_stick_active: Arc<AtomicBool>) -> mpsc::Sender<TrayCmd> {
     let (tx, rx) = mpsc::channel();
     std::thread::Builder::new()
         .name("tray".into())
-        .spawn(move || run(rx, mouse_stick_active))
+        .spawn(move || win::run(rx, mouse_stick_active))
         .expect("spawn tray thread");
     tx
 }
 
-/// Tray thread body — the entry both OSes share; dispatches per platform.
-fn run(rx: mpsc::Receiver<TrayCmd>, mouse_stick_active: Arc<AtomicBool>) {
-    #[cfg(windows)]
-    win::run(rx, mouse_stick_active);
-    #[cfg(target_os = "linux")]
-    linux::run(rx, mouse_stick_active);
+/// Spawn the Linux tray on a dedicated `tray` thread.
+///
+/// The thread sleeps on `status` (no polling), mirrors every published
+/// [`crate::status::Status`] into the tray icon, tooltip and menu, and sends
+/// menu choices on `control`. It ends when the daemon drops the
+/// `watch::Sender`. `rt` is the daemon's runtime, used to await `status`.
+#[cfg(target_os = "linux")]
+pub fn spawn_linux(
+    status: tokio::sync::watch::Receiver<crate::status::Status>,
+    control: tokio::sync::mpsc::UnboundedSender<crate::status::ControlCmd>,
+    rt: tokio::runtime::Handle,
+) {
+    std::thread::Builder::new()
+        .name("tray".into())
+        .spawn(move || linux::run(status, control, rt))
+        .expect("spawn tray thread");
 }
 
 #[cfg(target_os = "linux")]
 #[path = "tray_linux.rs"]
 mod linux;
 
-/// Desktop notification helper used by the Linux self-update flow.
+/// Desktop notification helper (tray failures, Linux self-update flow).
 #[cfg(target_os = "linux")]
 pub(crate) use linux::notify;
 
 /// Linux: true when a D-Bus session bus looks reachable.
 ///
-/// `main` uses this to auto-skip the tray (sender = `None`) on headless
-/// sessions, alongside `--no-tray`. The tray thread also fails gracefully
-/// on its own if the bus disappears after this check.
-// Wired up by main.rs (C2); keep the API surface even before that lands.
+/// `main` uses this to skip the tray on headless sessions, alongside
+/// `--no-tray`.
 #[cfg(target_os = "linux")]
-#[allow(dead_code)]
 pub fn session_bus_available() -> bool {
     linux::dbus_session_available()
 }

@@ -1,4 +1,22 @@
-# DualSense / DS4 hidraw access
-KERNEL=="hidraw*", ATTRS{idVendor}=="054c", ATTRS{idProduct}=="05c4|09cc|0ba0|0ce6|0df2", MODE="0660", GROUP="input", TAG+="uaccess"
-# uinput for ds4cc virtual keyboard/mouse
-KERNEL=="uinput", MODE="0660", GROUP="uinput", OPTIONS+="static_node=uinput"
+# omegaG (ds4cc): give the logged-in seat user access to Sony controllers
+# and /dev/uinput through systemd-logind ACLs (TAG+="uaccess").
+# No group or mode changes: other tools (ydotool, dotool, Steam) keep theirs.
+#
+# Controllers are matched by their HID parent device
+# (<bus>:<vendor>:<product>.<instance>, bus 0003 = USB, 0005 = Bluetooth),
+# so one rule covers USB, Bluetooth and uhid-created devices, and every
+# evdev node the kernel driver creates (gamepad, touchpad, motion sensors).
+# PIDs: 0CE6 DualSense, 0DF2 DualSense Edge, 05C4 / 09CC DualShock 4.
+
+SUBSYSTEM=="hidraw", KERNELS=="000[35]:054C:0CE6.*", TAG+="uaccess"
+SUBSYSTEM=="hidraw", KERNELS=="000[35]:054C:0DF2.*", TAG+="uaccess"
+SUBSYSTEM=="hidraw", KERNELS=="000[35]:054C:05C4.*", TAG+="uaccess"
+SUBSYSTEM=="hidraw", KERNELS=="000[35]:054C:09CC.*", TAG+="uaccess"
+
+SUBSYSTEM=="input", KERNEL=="event*", KERNELS=="000[35]:054C:0CE6.*", TAG+="uaccess"
+SUBSYSTEM=="input", KERNEL=="event*", KERNELS=="000[35]:054C:0DF2.*", TAG+="uaccess"
+SUBSYSTEM=="input", KERNEL=="event*", KERNELS=="000[35]:054C:05C4.*", TAG+="uaccess"
+SUBSYSTEM=="input", KERNEL=="event*", KERNELS=="000[35]:054C:09CC.*", TAG+="uaccess"
+
+# Virtual keyboard/mouse output.
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"

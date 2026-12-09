@@ -1,21 +1,29 @@
-//! Linux autostart: systemd user unit (preferred) with an XDG autostart
-//! `.desktop` fallback for session-less environments.
+//! Linux "start on login": systemd user unit (preferred) with an XDG
+//! autostart `.desktop` fallback for sessions without a user manager.
 //!
-//! - Unit file: `~/.config/systemd/user/ds4cc.service` (mirrors
-//!   `packaging/linux/ds4cc.service`, with `ExecStart` pointing at the
-//!   current executable's absolute path).
-//! - Enable/disable: `systemctl --user enable|disable --now ds4cc.service`.
-//! - If `systemctl --user` is unavailable (no user manager / no D-Bus
-//!   session), falls back to `~/.config/autostart/ds4cc.desktop`
-//!   (`Terminal=false`).
-//! - `autostart_is_enabled()`: unit is enabled OR the desktop file exists.
+//! - Unit: `~/.config/systemd/user/ds4cc.service`, the exact bytes of
+//!   `packaging/linux/ds4cc.service` (shared with `install.sh`), with
+//!   `ExecStart` pointed at the running executable when it is not the
+//!   installed `~/.local/bin/ds4cc`. Bound to `graphical-session.target`,
+//!   so it starts with the compositor's environment and stops on logout.
+//! - Toggle: `systemctl --user enable|disable` **without** `--now`. The only
+//!   caller is the tray inside the running daemon: `--now` would start a
+//!   second instance (enable) or kill this one (disable).
+//! - No reachable `systemctl --user`: `~/.config/autostart/ds4cc.desktop`.
+//! - `autostart_is_enabled()`: unit enabled OR desktop file present.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 use crate::platform::linux::paths::config_dir;
 
 const UNIT_NAME: &str = "ds4cc.service";
 const DESKTOP_NAME: &str = "ds4cc.desktop";
+
+/// The unit shipped in `packaging/linux/` (installed verbatim by install.sh).
+const UNIT_TEMPLATE: &str = include_str!("../../../packaging/linux/ds4cc.service");
+/// `ExecStart` line of [`UNIT_TEMPLATE`], replaced for non-standard installs.
+const EXEC_START_DEFAULT: &str = "ExecStart=%h/.local/bin/ds4cc";
 
 pub fn autostart_is_enabled() -> bool {
     systemd_unit_enabled() || desktop_file_path().is_some_and(|p| p.exists())
@@ -31,104 +39,104 @@ pub fn autostart_set(enabled: bool) -> Result<(), String> {
 
 // ── systemd user unit ────────────────────────────────────────────────
 
-fn systemd_dir() -> Option<PathBuf> {
-    // Systemd user units live under XDG_CONFIG_HOME/systemd/user.
-    config_dir()
-        .parent()
-        .map(|xdg| xdg.join("systemd").join("user"))
+/// `$XDG_CONFIG_HOME` (the parent of `config_dir()`).
+fn xdg_config_home() -> Option<PathBuf> {
+    config_dir().parent().map(Path::to_path_buf)
 }
 
 fn unit_path() -> Option<PathBuf> {
-    systemd_dir().map(|d| d.join(UNIT_NAME))
+    xdg_config_home().map(|d| d.join("systemd").join("user").join(UNIT_NAME))
 }
 
+/// `systemctl --user <args>`, output discarded (only the status matters).
 fn systemctl(args: &[&str]) -> Result<std::process::ExitStatus, String> {
-    let mut full = vec!["--user"];
-    full.extend_from_slice(args);
-    std::process::Command::new("systemctl")
-        .args(&full)
+    Command::new("systemctl")
+        .arg("--user")
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .status()
         .map_err(|e| format!("systemctl failed to start: {e}"))
 }
 
 /// True when a systemd user manager is reachable.
 fn systemctl_user_available() -> bool {
-    systemctl(&["show", "--property=Version", "--value"])
-        .map(|s| s.success())
-        .unwrap_or(false)
+    systemctl(&["show", "--property=Version", "--value"]).is_ok_and(|s| s.success())
 }
 
 fn systemd_unit_enabled() -> bool {
-    systemctl_user_available()
-        && systemctl(&["is-enabled", UNIT_NAME])
-            .map(|s| s.success())
-            .unwrap_or(false)
+    systemctl_user_available() && systemctl(&["is-enabled", UNIT_NAME]).is_ok_and(|s| s.success())
 }
 
-fn unit_contents(exe: &std::path::Path) -> String {
-    format!(
-        "[Unit]\n\
-         Description=ds4cc — DualSense/DS4 controller shortcut daemon\n\
-         \n\
-         [Service]\n\
-         ExecStart={}\n\
-         Restart=on-failure\n\
-         \n\
-         [Install]\n\
-         WantedBy=default.target\n",
-        exe.display()
-    )
+/// The shipped unit, with `ExecStart` set to `exe` unless `exe` is the
+/// standard install location `$HOME/.local/bin/ds4cc` (kept as `%h/…`).
+fn unit_contents(exe: &Path, home: Option<&Path>) -> String {
+    let standard = home.is_some_and(|h| exe == h.join(".local").join("bin").join("ds4cc"));
+    if standard {
+        return UNIT_TEMPLATE.to_string();
+    }
+    let exec_start = format!("ExecStart={}", systemd_quote(&exe.to_string_lossy()));
+    UNIT_TEMPLATE.replacen(EXEC_START_DEFAULT, &exec_start, 1)
+}
+
+/// Quote a path for a systemd `ExecStart=` command line: `%` specifiers and
+/// `$` expansion are escaped; paths with whitespace, quotes or backslashes
+/// are double-quoted with C-style escapes.
+fn systemd_quote(path: &str) -> String {
+    let escaped = path.replace('%', "%%").replace('$', "$$");
+    if escaped
+        .chars()
+        .any(|c| c.is_whitespace() || matches!(c, '"' | '\'' | '\\'))
+    {
+        format!("\"{}\"", escaped.replace('\\', "\\\\").replace('"', "\\\""))
+    } else {
+        escaped
+    }
 }
 
 fn set_systemd(enabled: bool) -> Result<(), String> {
     if enabled {
         let exe = std::env::current_exe()
-            .map_err(|e| format!("cannot determine exe path for auto-start: {e}"))?;
+            .map_err(|e| format!("cannot determine exe path for start on login: {e}"))?;
+        let home = std::env::var_os("HOME").map(PathBuf::from);
         let unit_path = unit_path().ok_or("cannot resolve systemd user unit dir")?;
-        if let Some(parent) = unit_path.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| format!("create {}: {e}", parent.display()))?;
+        let contents = unit_contents(&exe, home.as_deref());
+        if std::fs::read_to_string(&unit_path).ok().as_deref() != Some(contents.as_str()) {
+            if let Some(parent) = unit_path.parent() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| format!("create {}: {e}", parent.display()))?;
+            }
+            std::fs::write(&unit_path, contents)
+                .map_err(|e| format!("write {}: {e}", unit_path.display()))?;
+            systemctl_ok(&["daemon-reload"])?;
         }
-        std::fs::write(&unit_path, unit_contents(&exe))
-            .map_err(|e| format!("write {}: {e}", unit_path.display()))?;
-        let _ = systemctl(&["daemon-reload"]);
-        run_systemctl_toggle(&["enable", "--now", UNIT_NAME])
+        systemctl_ok(&["enable", UNIT_NAME])?;
+        log::info!("Start on login enabled (systemd user unit)");
     } else {
-        // Best-effort stop+disable; a missing unit is not an error.
-        match systemctl(&["disable", "--now", UNIT_NAME]) {
-            Ok(status) if status.success() => {
-                log::info!("Auto-start disabled (systemd user unit)");
-                Ok(())
-            }
-            Ok(status) => {
-                log::debug!("systemctl disable exited with {status} (unit may not exist)");
-                Ok(())
-            }
-            Err(e) => Err(e),
+        // A missing unit is not an error: the goal state is "not enabled".
+        match systemctl(&["disable", UNIT_NAME])? {
+            s if s.success() => log::info!("Start on login disabled (systemd user unit)"),
+            s => log::debug!("systemctl disable exited with {s} (unit may not exist)"),
         }
     }
+    Ok(())
 }
 
-fn run_systemctl_toggle(args: &[&str]) -> Result<(), String> {
-    match systemctl(args) {
-        Ok(status) if status.success() => {
-            log::info!("Auto-start enabled (systemd user unit)");
-            Ok(())
-        }
-        Ok(status) => Err(format!("systemctl {} failed (exit {status})", args[0])),
-        Err(e) => Err(e),
+fn systemctl_ok(args: &[&str]) -> Result<(), String> {
+    match systemctl(args)? {
+        s if s.success() => Ok(()),
+        s => Err(format!("systemctl --user {} failed ({s})", args.join(" "))),
     }
 }
 
 // ── XDG autostart fallback ───────────────────────────────────────────
 
 fn desktop_file_path() -> Option<PathBuf> {
-    config_dir()
-        .parent()
-        .map(|xdg| xdg.join("autostart").join(DESKTOP_NAME))
+    xdg_config_home().map(|d| d.join("autostart").join(DESKTOP_NAME))
 }
 
-fn desktop_contents(exe: &std::path::Path) -> String {
+fn desktop_contents(exe: &Path) -> String {
     format!(
         "[Desktop Entry]\n\
          Type=Application\n\
@@ -171,18 +179,46 @@ mod tests {
     use super::*;
 
     #[test]
-    fn unit_file_has_required_stanzas() {
-        let unit = unit_contents(std::path::Path::new("/home/u/.local/bin/ds4cc"));
-        assert!(unit.contains("[Unit]"));
-        assert!(unit.contains("ExecStart=/home/u/.local/bin/ds4cc"));
-        assert!(unit.contains("Restart=on-failure"));
-        assert!(unit.contains("[Install]"));
-        assert!(unit.contains("WantedBy=default.target"));
+    fn shipped_unit_binds_to_graphical_session() {
+        let lines: Vec<&str> = UNIT_TEMPLATE.lines().collect();
+        for want in [
+            "PartOf=graphical-session.target",
+            "After=graphical-session.target",
+            "WantedBy=graphical-session.target",
+            "Restart=on-failure",
+            EXEC_START_DEFAULT,
+        ] {
+            assert!(lines.contains(&want), "unit lacks {want}");
+        }
+        assert!(!UNIT_TEMPLATE.contains("default.target"));
+    }
+
+    #[test]
+    fn standard_install_writes_shipped_unit_verbatim() {
+        let unit = unit_contents(
+            Path::new("/home/u/.local/bin/ds4cc"),
+            Some(Path::new("/home/u")),
+        );
+        assert_eq!(unit, UNIT_TEMPLATE);
+    }
+
+    #[test]
+    fn other_exe_only_changes_exec_start() {
+        let unit = unit_contents(
+            Path::new("/opt/omega g/ds4cc%1"),
+            Some(Path::new("/home/u")),
+        );
+        assert_eq!(
+            unit,
+            UNIT_TEMPLATE.replace(EXEC_START_DEFAULT, "ExecStart=\"/opt/omega g/ds4cc%%1\"")
+        );
+        let plain = unit_contents(Path::new("/usr/bin/ds4cc"), None);
+        assert!(plain.lines().any(|l| l == "ExecStart=/usr/bin/ds4cc"));
     }
 
     #[test]
     fn desktop_file_has_required_keys() {
-        let desktop = desktop_contents(std::path::Path::new("/usr/bin/ds4cc"));
+        let desktop = desktop_contents(Path::new("/usr/bin/ds4cc"));
         assert!(desktop.contains("[Desktop Entry]"));
         assert!(desktop.contains("Type=Application"));
         assert!(desktop.contains("Exec=/usr/bin/ds4cc"));
