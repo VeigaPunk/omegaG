@@ -9,9 +9,10 @@
 //! - Linux: [`linux`] — uinput/evdev injection, pactl/wpctl mic, systemd
 //!   user + XDG autostart, XDG paths.
 //!
-//! Unicode *text* injection (launcher actions) does NOT go through
-//! `Injector`; it stays in `mapper.rs` (SendInput on Windows, wtype/xdotool
-//! on Linux).
+//! Unicode *text* goes through [`Injector::type_text`] first (Linux: typed
+//! from the active xkb keymap on the same virtual keyboard); when that
+//! returns `false` the mapper falls back to its platform text path
+//! (SendInput KEYEVENTF_UNICODE on Windows, wtype/xdotool on Linux).
 
 use crate::keys::Key;
 use std::fmt;
@@ -50,6 +51,22 @@ pub trait Injector: Send {
     fn wheel(&mut self, vertical: i32, horizontal: i32);
     /// Left mouse button press + release.
     fn click(&mut self);
+    /// Press (`pressed = true`) or release one mouse button. Default: no-op,
+    /// so platforms without a backend degrade instead of failing to build.
+    fn mouse_button(&mut self, _button: MouseButton, _pressed: bool) {}
+    /// Type literal text. Returns `true` only when every character was
+    /// emitted; `false` (default) tells the caller to use its fallback path.
+    fn type_text(&mut self, _text: &str) -> bool {
+        false
+    }
+}
+
+/// Mouse buttons addressable from mappings (`mouse:left`, `hold:mouse:right`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MouseButton {
+    Left,
+    Right,
+    Middle,
 }
 
 /// Failure to create an [`Injector`]. Recoverable: the daemon keeps running

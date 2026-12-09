@@ -1,5 +1,6 @@
 /target
 *.exe
+/.tower/worktrees/
 *.pdb
 .claude/
 installer/output/

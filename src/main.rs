@@ -20,6 +20,8 @@ mod mic;
 mod output;
 mod platform;
 mod state;
+#[cfg(target_os = "linux")]
+mod status;
 mod tmux_detect;
 mod tray;
 mod update;
