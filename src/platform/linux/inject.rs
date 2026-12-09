@@ -1,157 +1,234 @@
 //! Linux input injection via evdev/uinput.
 //!
-//! One virtual device, `ds4cc-virtual-input`, carrying the full key set used
-//! by any default mapping plus every [`Key`] variant (US-layout superset),
-//! relative pointer axes, wheel/hwheel, and BTN_LEFT.
+//! One virtual device, `ds4cc-virtual-input`, carries the complete evdev
+//! keyboard range, three mouse buttons, relative pointer axes, and both
+//! low-resolution and high-resolution wheels. Characters are lowered through
+//! the active xkb layout, with the legacy US table as a fallback.
 //!
 //! Combo semantics mirror the legacy Windows SendInput ordering: press keys
 //! in order, release in reverse, SYN after each phase. Holds (d-pad repeat)
-//! use `key_down`/`key_up` without auto-release.
+//! use `key_down`/`key_up` without auto-release. Physical key presses are
+//! refcounted, so temporary Shift/AltGr used by a character never releases an
+//! explicitly held modifier.
 //!
-//! Scroll: the mapper speaks Windows wheel-delta units (120/notch, positive
-//! = up/right). evdev REL_WHEEL counts *clicks* (positive = up as well), so
-//! this module converts delta → clicks with a remainder accumulator (the
-//! sign convention already matches; only the unit differs). This keeps the
-//! mapper's scroll math fully shared.
+//! Scroll uses Windows wheel-delta units (120/notch, positive = up/right).
+//! Every delta is emitted on REL_*WHEEL_HI_RES; an independent remainder
+//! accumulator emits accumulated /120 notches on REL_*WHEEL for legacy
+//! clients. Sub-notch deltas therefore remain visible to smooth-scroll
+//! clients without producing phantom legacy notches.
 //!
 //! Never panics: a missing/unwritable /dev/uinput yields
 //! [`InjectError::UinputUnavailable`] and every emit failure is logged.
 
+use std::collections::HashMap;
+
 use evdev::{AttributeSet, EventType, InputEvent, KeyCode, RelativeAxisCode};
 
+use super::keymap::{ActiveKeymap, CharMap, Mods};
 use crate::keys::Key;
-use crate::platform::{InjectError, Injector};
+use crate::platform::{InjectError, Injector, MouseButton};
 
 /// Windows wheel delta for one notch; the mapper emits multiples of this.
-const WHEEL_DELTA: i32 = 120;
+const WHEEL_DELTA: i64 = 120;
 
 const UINPUT_REMEDIATION: &str = "run: sudo modprobe uinput; \
     install packaging/linux/99-ds4cc.rules (udev); \
     add your user to the 'uinput' group; re-login";
 
-/// Every key the virtual device can emit: all letters, digits, US-layout
-/// punctuation, F1–F12, modifiers, navigation cluster, system keys, and the
-/// left mouse button. Superset of every `Key::to_evdev()` result.
-const FULL_KEY_SET: &[KeyCode] = &[
-    // Modifiers (left + right)
-    KeyCode::KEY_LEFTCTRL,
-    KeyCode::KEY_RIGHTCTRL,
-    KeyCode::KEY_LEFTALT,
-    KeyCode::KEY_RIGHTALT,
-    KeyCode::KEY_LEFTSHIFT,
-    KeyCode::KEY_RIGHTSHIFT,
-    KeyCode::KEY_LEFTMETA,
-    KeyCode::KEY_RIGHTMETA,
-    // Letters
-    KeyCode::KEY_A,
-    KeyCode::KEY_B,
-    KeyCode::KEY_C,
-    KeyCode::KEY_D,
-    KeyCode::KEY_E,
-    KeyCode::KEY_F,
-    KeyCode::KEY_G,
-    KeyCode::KEY_H,
-    KeyCode::KEY_I,
-    KeyCode::KEY_J,
-    KeyCode::KEY_K,
-    KeyCode::KEY_L,
-    KeyCode::KEY_M,
-    KeyCode::KEY_N,
-    KeyCode::KEY_O,
-    KeyCode::KEY_P,
-    KeyCode::KEY_Q,
-    KeyCode::KEY_R,
-    KeyCode::KEY_S,
-    KeyCode::KEY_T,
-    KeyCode::KEY_U,
-    KeyCode::KEY_V,
-    KeyCode::KEY_W,
-    KeyCode::KEY_X,
-    KeyCode::KEY_Y,
-    KeyCode::KEY_Z,
-    // Digits
-    KeyCode::KEY_1,
-    KeyCode::KEY_2,
-    KeyCode::KEY_3,
-    KeyCode::KEY_4,
-    KeyCode::KEY_5,
-    KeyCode::KEY_6,
-    KeyCode::KEY_7,
-    KeyCode::KEY_8,
-    KeyCode::KEY_9,
-    KeyCode::KEY_0,
-    // US-layout punctuation
-    KeyCode::KEY_SEMICOLON,
-    KeyCode::KEY_LEFTBRACE,
-    KeyCode::KEY_RIGHTBRACE,
-    KeyCode::KEY_BACKSLASH,
-    KeyCode::KEY_APOSTROPHE,
-    KeyCode::KEY_SLASH,
-    KeyCode::KEY_MINUS,
-    KeyCode::KEY_EQUAL,
-    KeyCode::KEY_COMMA,
-    KeyCode::KEY_DOT,
-    KeyCode::KEY_GRAVE,
-    // Editing / whitespace
-    KeyCode::KEY_ENTER,
-    KeyCode::KEY_ESC,
-    KeyCode::KEY_TAB,
-    KeyCode::KEY_SPACE,
-    KeyCode::KEY_BACKSPACE,
-    KeyCode::KEY_DELETE,
-    KeyCode::KEY_INSERT,
-    // Navigation
-    KeyCode::KEY_UP,
-    KeyCode::KEY_DOWN,
-    KeyCode::KEY_LEFT,
-    KeyCode::KEY_RIGHT,
-    KeyCode::KEY_HOME,
-    KeyCode::KEY_END,
-    KeyCode::KEY_PAGEUP,
-    KeyCode::KEY_PAGEDOWN,
-    // Function keys
-    KeyCode::KEY_F1,
-    KeyCode::KEY_F2,
-    KeyCode::KEY_F3,
-    KeyCode::KEY_F4,
-    KeyCode::KEY_F5,
-    KeyCode::KEY_F6,
-    KeyCode::KEY_F7,
-    KeyCode::KEY_F8,
-    KeyCode::KEY_F9,
-    KeyCode::KEY_F10,
-    KeyCode::KEY_F11,
-    KeyCode::KEY_F12,
-    // System keys
-    KeyCode::KEY_SYSRQ, // PrintScreen
-    KeyCode::KEY_SCROLLLOCK,
-    KeyCode::KEY_PAUSE,
-    KeyCode::KEY_CAPSLOCK,
-    KeyCode::KEY_NUMLOCK,
-    KeyCode::KEY_MENU,
-    // Mouse
-    KeyCode::BTN_LEFT,
-];
+/// Every keyboard-range key known to evdev, including ISO 102nd, ABNT Ro,
+/// Compose, F13–F24, media/browser keys and mic mute. Reserved holes in the
+/// contiguous range are harmless capability bits and keep this table total as
+/// `Key` grows. Mouse buttons live in their separate evdev range.
+fn full_key_set() -> AttributeSet<KeyCode> {
+    let mut keys = AttributeSet::<KeyCode>::new();
+    for raw in KeyCode::KEY_ESC.0..=KeyCode::KEY_MICMUTE.0 {
+        keys.insert(KeyCode::new(raw));
+    }
+    keys.insert(KeyCode::BTN_LEFT);
+    keys.insert(KeyCode::BTN_RIGHT);
+    keys.insert(KeyCode::BTN_MIDDLE);
+    keys
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ResolvedKey {
+    code: KeyCode,
+    mods: Mods,
+}
+
+fn lower_key(map: &CharMap, key: Key) -> Option<ResolvedKey> {
+    if let Key::Char(c) = key {
+        if let Some((code, mods)) = map.get(c) {
+            return Some(ResolvedKey { code, mods });
+        }
+    }
+
+    let code = key.to_evdev();
+    if code == KeyCode::KEY_RESERVED {
+        return None;
+    }
+    Some(ResolvedKey {
+        code,
+        mods: Mods {
+            shift: matches!(key, Key::Char(_)) && key.needs_shift(),
+            altgr: false,
+        },
+    })
+}
+
+/// Pure event planner. `held` counts logical presses per physical key; only
+/// zero→one and one→zero transitions produce key events. Unmatched releases
+/// are still emitted as safety releases.
+#[derive(Default)]
+struct EventPlanner {
+    held: HashMap<KeyCode, u32>,
+}
+
+impl EventPlanner {
+    fn press_code(&mut self, code: KeyCode, out: &mut Vec<InputEvent>) {
+        let count = self.held.entry(code).or_insert(0);
+        *count = count.saturating_add(1);
+        if *count == 1 {
+            out.push(key_event(code, 1));
+        }
+    }
+
+    fn release_code(&mut self, code: KeyCode, out: &mut Vec<InputEvent>) {
+        match self.held.get_mut(&code) {
+            Some(count) if *count > 1 => *count -= 1,
+            Some(_) => {
+                self.held.remove(&code);
+                out.push(key_event(code, 0));
+            }
+            None => out.push(key_event(code, 0)),
+        }
+    }
+
+    fn press_resolved(&mut self, key: ResolvedKey, out: &mut Vec<InputEvent>) {
+        if key.mods.shift {
+            self.press_code(KeyCode::KEY_LEFTSHIFT, out);
+        }
+        if key.mods.altgr {
+            self.press_code(KeyCode::KEY_RIGHTALT, out);
+        }
+        self.press_code(key.code, out);
+    }
+
+    fn release_resolved(&mut self, key: ResolvedKey, out: &mut Vec<InputEvent>) {
+        self.release_code(key.code, out);
+        if key.mods.altgr {
+            self.release_code(KeyCode::KEY_RIGHTALT, out);
+        }
+        if key.mods.shift {
+            self.release_code(KeyCode::KEY_LEFTSHIFT, out);
+        }
+    }
+
+    fn key_down(&mut self, map: &CharMap, key: Key) -> Vec<InputEvent> {
+        let mut out = Vec::with_capacity(5);
+        if let Some(key) = lower_key(map, key) {
+            self.press_resolved(key, &mut out);
+        } else {
+            log::warn!("inject: no active-layout or US key for {key:?}; skipped");
+        }
+        out.push(syn_event());
+        out
+    }
+
+    fn key_up(&mut self, map: &CharMap, key: Key) -> Vec<InputEvent> {
+        let mut out = Vec::with_capacity(5);
+        if let Some(key) = lower_key(map, key) {
+            self.release_resolved(key, &mut out);
+        }
+        out.push(syn_event());
+        out
+    }
+
+    fn combo(&mut self, map: &CharMap, keys: &[Key]) -> Vec<InputEvent> {
+        if keys.is_empty() {
+            return Vec::new();
+        }
+        let mut out = Vec::with_capacity(keys.len() * 2 + 5);
+        for &key in keys {
+            if let Some(key) = lower_key(map, key) {
+                self.press_resolved(key, &mut out);
+            } else {
+                log::warn!("inject: no active-layout or US key for {key:?}; skipped");
+            }
+        }
+        for &key in keys.iter().rev() {
+            if let Some(key) = lower_key(map, key) {
+                self.release_resolved(key, &mut out);
+            }
+        }
+        out.push(syn_event());
+        out
+    }
+
+    fn code_down(&mut self, code: KeyCode) -> Vec<InputEvent> {
+        let mut out = Vec::with_capacity(2);
+        self.press_code(code, &mut out);
+        out.push(syn_event());
+        out
+    }
+
+    fn code_up(&mut self, code: KeyCode) -> Vec<InputEvent> {
+        let mut out = Vec::with_capacity(2);
+        self.release_code(code, &mut out);
+        out.push(syn_event());
+        out
+    }
+
+    fn click(&mut self, code: KeyCode) -> Vec<InputEvent> {
+        let mut out = Vec::with_capacity(3);
+        self.press_code(code, &mut out);
+        self.release_code(code, &mut out);
+        out.push(syn_event());
+        out
+    }
+
+    /// Plan one independent SYN-terminated frame per character. The preflight
+    /// pass makes an unmappable character atomic: no events and no refcount
+    /// changes are produced for any part of the string.
+    fn text_frames(&mut self, map: &CharMap, text: &str) -> Option<Vec<Vec<InputEvent>>> {
+        if !text.chars().all(|c| lower_key(map, Key::Char(c)).is_some()) {
+            return None;
+        }
+        let mut frames = Vec::new();
+        for c in text.chars() {
+            let Some(key) = lower_key(map, Key::Char(c)) else {
+                return None;
+            };
+            let mut out = Vec::with_capacity(8);
+            self.press_resolved(key, &mut out);
+            self.release_resolved(key, &mut out);
+            out.push(syn_event());
+            frames.push(out);
+        }
+        Some(frames)
+    }
+}
 
 /// evdev/uinput-backed [`Injector`].
 pub struct UinputInjector {
     dev: evdev::uinput::VirtualDevice,
+    keymap: ActiveKeymap,
+    planner: EventPlanner,
     /// Remainder accumulators converting Windows wheel deltas to clicks.
-    vwheel_acc: i32,
-    hwheel_acc: i32,
+    vwheel_acc: i64,
+    hwheel_acc: i64,
 }
 
 impl UinputInjector {
     pub fn new() -> Result<Self, InjectError> {
-        let mut keys = AttributeSet::<KeyCode>::new();
-        for kc in FULL_KEY_SET {
-            keys.insert(*kc);
-        }
+        let keys = full_key_set();
         let mut rel = AttributeSet::<RelativeAxisCode>::new();
         rel.insert(RelativeAxisCode::REL_X);
         rel.insert(RelativeAxisCode::REL_Y);
         rel.insert(RelativeAxisCode::REL_WHEEL);
         rel.insert(RelativeAxisCode::REL_HWHEEL);
+        rel.insert(RelativeAxisCode::REL_WHEEL_HI_RES);
+        rel.insert(RelativeAxisCode::REL_HWHEEL_HI_RES);
 
         // VirtualDevice::builder() == VirtualDeviceBuilder::new() (non-deprecated).
         let dev = evdev::uinput::VirtualDevice::builder()
@@ -166,136 +243,162 @@ impl UinputInjector {
 
         Ok(Self {
             dev,
+            keymap: ActiveKeymap::new(),
+            planner: EventPlanner::default(),
             vwheel_acc: 0,
             hwheel_acc: 0,
         })
     }
 
-    fn key_event(code: KeyCode, value: i32) -> InputEvent {
-        InputEvent::new(EventType::KEY.0, code.0, value)
-    }
-
-    fn rel_event(code: RelativeAxisCode, value: i32) -> InputEvent {
-        InputEvent::new(EventType::RELATIVE.0, code.0, value)
-    }
-
-    fn syn_event() -> InputEvent {
-        InputEvent::new(EventType::SYNCHRONIZATION.0, 0, 0)
-    }
-
-    /// Append key-down events for `k` (implicit Shift first if needed).
-    fn push_down(out: &mut Vec<InputEvent>, k: Key) {
-        let code = k.to_evdev();
-        if code == KeyCode::KEY_RESERVED {
-            log::warn!("inject: no US-layout key for {k:?}; skipped");
-            return;
-        }
-        if k.needs_shift() {
-            out.push(Self::key_event(KeyCode::KEY_LEFTSHIFT, 1));
-        }
-        out.push(Self::key_event(code, 1));
-    }
-
-    /// Append key-up events for `k` (mirror of `push_down`).
-    fn push_up(out: &mut Vec<InputEvent>, k: Key) {
-        let code = k.to_evdev();
-        if code == KeyCode::KEY_RESERVED {
-            return;
-        }
-        out.push(Self::key_event(code, 0));
-        if k.needs_shift() {
-            out.push(Self::key_event(KeyCode::KEY_LEFTSHIFT, 0));
-        }
-    }
-
-    fn emit(&mut self, events: &[InputEvent]) {
-        if events.is_empty() {
-            return;
-        }
-        if let Err(e) = self.dev.emit(events) {
-            log::warn!("inject: uinput emit failed: {e}");
-        }
+    /// Re-detect and compile the active keyboard layout. Capabilities already
+    /// cover every evdev keyboard key, so the virtual device stays alive.
+    pub fn reload(&mut self) {
+        self.keymap.reload();
     }
 
     /// Convert one axis of Windows wheel delta to whole clicks, keeping the
     /// remainder so slow scrolling doesn't starve.
-    fn delta_to_clicks(acc: &mut i32, delta: i32) -> i32 {
-        *acc += delta;
+    fn delta_to_clicks(acc: &mut i64, delta: i32) -> i32 {
+        *acc += i64::from(delta);
         let clicks = *acc / WHEEL_DELTA;
         *acc -= clicks * WHEEL_DELTA;
-        clicks
+        clicks as i32
     }
+
+    /// Pure planners include SYN so tests can assert complete frames. evdev's
+    /// `VirtualDevice::emit` appends SYN itself, so strip our marker before
+    /// handing it the payload; every wire write still ends in exactly one SYN.
+    fn emit(&mut self, events: &[InputEvent]) {
+        let payload = match events.last() {
+            Some(event)
+                if event.event_type() == EventType::SYNCHRONIZATION
+                    && event.code() == 0
+                    && event.value() == 0 =>
+            {
+                &events[..events.len() - 1]
+            }
+            _ => events,
+        };
+        if payload.is_empty() {
+            return;
+        }
+        if let Err(e) = self.dev.emit(payload) {
+            log::warn!("inject: uinput emit failed: {e}");
+        }
+    }
+
+    fn wheel_events(&mut self, vertical: i32, horizontal: i32) -> Vec<InputEvent> {
+        plan_wheel(
+            &mut self.vwheel_acc,
+            &mut self.hwheel_acc,
+            vertical,
+            horizontal,
+        )
+    }
+}
+
+fn plan_wheel(vacc: &mut i64, hacc: &mut i64, vertical: i32, horizontal: i32) -> Vec<InputEvent> {
+    let vclicks = UinputInjector::delta_to_clicks(vacc, vertical);
+    let hclicks = UinputInjector::delta_to_clicks(hacc, horizontal);
+    if vertical == 0 && horizontal == 0 {
+        return Vec::new();
+    }
+    let mut events = Vec::with_capacity(5);
+    if vertical != 0 {
+        events.push(rel_event(RelativeAxisCode::REL_WHEEL_HI_RES, vertical));
+    }
+    if vclicks != 0 {
+        events.push(rel_event(RelativeAxisCode::REL_WHEEL, vclicks));
+    }
+    if horizontal != 0 {
+        events.push(rel_event(RelativeAxisCode::REL_HWHEEL_HI_RES, horizontal));
+    }
+    if hclicks != 0 {
+        events.push(rel_event(RelativeAxisCode::REL_HWHEEL, hclicks));
+    }
+    events.push(syn_event());
+    events
 }
 
 impl Injector for UinputInjector {
     /// Press in order, release in reverse, SYN after the batch (legacy
     /// SendInput combo ordering: modifiers held, main key tapped).
     fn combo(&mut self, keys: &[Key]) {
-        if keys.is_empty() {
-            return;
-        }
-        let mut events = Vec::with_capacity(keys.len() * 2 + 2);
-        for &k in keys {
-            Self::push_down(&mut events, k);
-        }
-        for &k in keys.iter().rev() {
-            Self::push_up(&mut events, k);
-        }
-        events.push(Self::syn_event());
+        let events = self.planner.combo(self.keymap.map(), keys);
         self.emit(&events);
     }
 
-    fn key_down(&mut self, k: Key) {
-        let mut events = Vec::with_capacity(3);
-        Self::push_down(&mut events, k);
-        events.push(Self::syn_event());
+    fn key_down(&mut self, key: Key) {
+        let events = self.planner.key_down(self.keymap.map(), key);
         self.emit(&events);
     }
 
-    fn key_up(&mut self, k: Key) {
-        let mut events = Vec::with_capacity(3);
-        Self::push_up(&mut events, k);
-        events.push(Self::syn_event());
+    fn key_up(&mut self, key: Key) {
+        let events = self.planner.key_up(self.keymap.map(), key);
         self.emit(&events);
     }
 
     fn mouse_rel(&mut self, dx: i32, dy: i32) {
+        if dx == 0 && dy == 0 {
+            return;
+        }
         let events = [
-            Self::rel_event(RelativeAxisCode::REL_X, dx),
-            Self::rel_event(RelativeAxisCode::REL_Y, dy),
-            Self::syn_event(),
+            rel_event(RelativeAxisCode::REL_X, dx),
+            rel_event(RelativeAxisCode::REL_Y, dy),
+            syn_event(),
         ];
         self.emit(&events);
     }
 
-    /// Windows deltas (positive = up/right) → evdev clicks. REL_WHEEL is
-    /// positive-up like SendInput, so the sign convention carries over; only
-    /// the unit conversion happens here.
     fn wheel(&mut self, vertical: i32, horizontal: i32) {
-        let vclicks = Self::delta_to_clicks(&mut self.vwheel_acc, vertical);
-        let hclicks = Self::delta_to_clicks(&mut self.hwheel_acc, horizontal);
-        if vclicks == 0 && hclicks == 0 {
-            return;
-        }
-        let mut events = Vec::with_capacity(3);
-        if vclicks != 0 {
-            events.push(Self::rel_event(RelativeAxisCode::REL_WHEEL, vclicks));
-        }
-        if hclicks != 0 {
-            events.push(Self::rel_event(RelativeAxisCode::REL_HWHEEL, hclicks));
-        }
-        events.push(Self::syn_event());
+        let events = self.wheel_events(vertical, horizontal);
         self.emit(&events);
     }
 
     fn click(&mut self) {
-        let events = [
-            Self::key_event(KeyCode::BTN_LEFT, 1),
-            Self::key_event(KeyCode::BTN_LEFT, 0),
-            Self::syn_event(),
-        ];
+        let events = self.planner.click(KeyCode::BTN_LEFT);
         self.emit(&events);
     }
+
+    fn mouse_button(&mut self, button: MouseButton, pressed: bool) {
+        let code = match button {
+            MouseButton::Left => KeyCode::BTN_LEFT,
+            MouseButton::Right => KeyCode::BTN_RIGHT,
+            MouseButton::Middle => KeyCode::BTN_MIDDLE,
+        };
+        let events = if pressed {
+            self.planner.code_down(code)
+        } else {
+            self.planner.code_up(code)
+        };
+        self.emit(&events);
+    }
+
+    /// Type literal text on this same virtual keyboard, with one SYN per
+    /// character. No Enter is added automatically; an explicit `\n` in `text`
+    /// is lowered to KEY_ENTER. If any character is unmappable, return false
+    /// before emitting any events so the caller can use its Unicode fallback.
+    fn type_text(&mut self, text: &str) -> bool {
+        let Some(frames) = self.planner.text_frames(self.keymap.map(), text) else {
+            return false;
+        };
+        for events in frames {
+            self.emit(&events);
+        }
+        true
+    }
+}
+
+fn key_event(code: KeyCode, value: i32) -> InputEvent {
+    InputEvent::new(EventType::KEY.0, code.0, value)
+}
+
+fn rel_event(code: RelativeAxisCode, value: i32) -> InputEvent {
+    InputEvent::new(EventType::RELATIVE.0, code.0, value)
+}
+
+fn syn_event() -> InputEvent {
+    InputEvent::new(EventType::SYNCHRONIZATION.0, 0, 0)
 }
 
 fn uinput_unavailable(phase: &str, err: std::io::Error) -> InjectError {
@@ -323,10 +426,14 @@ pub fn new_injector() -> Result<Box<dyn Injector>, InjectError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::platform::linux::keymap::build_map;
+
+    fn key(code: KeyCode, value: i32) -> InputEvent {
+        key_event(code, value)
+    }
 
     #[test]
     fn wheel_delta_accumulates_sub_notch_amounts() {
-        // Three 40-delta scrolls must produce exactly one click, not zero.
         let mut acc = 0;
         assert_eq!(UinputInjector::delta_to_clicks(&mut acc, 40), 0);
         assert_eq!(UinputInjector::delta_to_clicks(&mut acc, 40), 0);
@@ -352,47 +459,228 @@ mod tests {
     }
 
     #[test]
-    fn full_key_set_covers_every_evdev_lowering() {
-        use crate::keys::Key;
-        let set: std::collections::HashSet<KeyCode> = FULL_KEY_SET.iter().copied().collect();
-        let sample = [
-            Key::Ctrl,
-            Key::Alt,
-            Key::Shift,
-            Key::Super,
-            Key::Enter,
-            Key::Escape,
-            Key::Tab,
-            Key::Space,
-            Key::Backspace,
-            Key::Delete,
-            Key::Up,
-            Key::Down,
-            Key::Left,
-            Key::Right,
-            Key::Home,
-            Key::End,
-            Key::PageUp,
-            Key::PageDown,
-            Key::Insert,
-            Key::PrintScreen,
-            Key::ScrollLock,
-            Key::Pause,
-            Key::CapsLock,
-            Key::NumLock,
-            Key::Menu,
-        ];
-        for k in sample {
-            assert!(set.contains(&k.to_evdev()), "missing {k:?}");
+    fn wheel_plan_emits_every_hi_res_delta_and_accumulated_legacy_notches() {
+        let (mut vacc, mut hacc) = (0, 0);
+        assert_eq!(
+            plan_wheel(&mut vacc, &mut hacc, 40, -120),
+            vec![
+                rel_event(RelativeAxisCode::REL_WHEEL_HI_RES, 40),
+                rel_event(RelativeAxisCode::REL_HWHEEL_HI_RES, -120),
+                rel_event(RelativeAxisCode::REL_HWHEEL, -1),
+                syn_event(),
+            ]
+        );
+        assert_eq!(
+            plan_wheel(&mut vacc, &mut hacc, 80, 0),
+            vec![
+                rel_event(RelativeAxisCode::REL_WHEEL_HI_RES, 80),
+                rel_event(RelativeAxisCode::REL_WHEEL, 1),
+                syn_event(),
+            ]
+        );
+        assert_eq!((vacc, hacc), (0, 0));
+        assert!(plan_wheel(&mut vacc, &mut hacc, 0, 0).is_empty());
+    }
+
+    #[test]
+    fn full_key_set_covers_keyboard_mouse_and_special_keys() {
+        let keys = full_key_set();
+        for raw in KeyCode::KEY_ESC.0..=KeyCode::KEY_MICMUTE.0 {
+            assert!(keys.contains(KeyCode::new(raw)), "missing evdev key {raw}");
         }
-        for n in 1..=12 {
-            assert!(set.contains(&Key::F(n).to_evdev()), "missing F{n}");
+        for code in [
+            KeyCode::KEY_102ND,
+            KeyCode::KEY_RO,
+            KeyCode::KEY_COMPOSE,
+            KeyCode::KEY_F13,
+            KeyCode::KEY_F24,
+            KeyCode::KEY_WWW,
+            KeyCode::KEY_PLAYPAUSE,
+            KeyCode::BTN_LEFT,
+            KeyCode::BTN_RIGHT,
+            KeyCode::BTN_MIDDLE,
+        ] {
+            assert!(keys.contains(code), "missing {code:?}");
         }
-        // Every US-layout char (letters, digits, punct, shifted symbols).
-        for c in "abcdefghijklmnopqrstuvwxyz0123456789;[]\\'/-=,.`!@#$%^&*(){}|:\"<>?_+~".chars() {
-            let code = Key::Char(c).to_evdev();
-            assert_ne!(code, KeyCode::KEY_RESERVED, "unmapped char {c:?}");
-            assert!(set.contains(&code), "missing key for char {c:?}");
+    }
+
+    #[test]
+    fn character_without_map_entry_uses_legacy_us_lowering() {
+        let empty = CharMap::default();
+        assert_eq!(
+            lower_key(&empty, Key::Char('&')),
+            Some(ResolvedKey {
+                code: KeyCode::KEY_7,
+                mods: Mods { shift: true, altgr: false },
+            })
+        );
+        assert_eq!(lower_key(&empty, Key::Char('ã')), None);
+    }
+
+    #[test]
+    fn implicit_shift_never_releases_explicit_shift_hold() {
+        let us = build_map("us", "", "");
+        let mut planner = EventPlanner::default();
+        assert_eq!(
+            planner.key_down(&us, Key::Shift),
+            vec![key(KeyCode::KEY_LEFTSHIFT, 1), syn_event()]
+        );
+        assert_eq!(
+            planner.combo(&us, &[Key::Char('&')]),
+            vec![key(KeyCode::KEY_7, 1), key(KeyCode::KEY_7, 0), syn_event()],
+            "Shift remains held throughout and after the shifted character"
+        );
+        assert_eq!(
+            planner.key_up(&us, Key::Shift),
+            vec![key(KeyCode::KEY_LEFTSHIFT, 0), syn_event()]
+        );
+    }
+
+    #[test]
+    fn implicit_shift_without_hold_surrounds_character() {
+        let us = build_map("us", "", "");
+        let mut planner = EventPlanner::default();
+        assert_eq!(
+            planner.combo(&us, &[Key::Char('&')]),
+            vec![
+                key(KeyCode::KEY_LEFTSHIFT, 1),
+                key(KeyCode::KEY_7, 1),
+                key(KeyCode::KEY_7, 0),
+                key(KeyCode::KEY_LEFTSHIFT, 0),
+                syn_event(),
+            ]
+        );
+    }
+
+    #[test]
+    fn implicit_altgr_never_releases_explicit_right_alt_hold() {
+        let br = build_map("br", "", "compose:caps");
+        let mut planner = EventPlanner::default();
+        assert_eq!(
+            planner.code_down(KeyCode::KEY_RIGHTALT),
+            vec![key(KeyCode::KEY_RIGHTALT, 1), syn_event()]
+        );
+        assert_eq!(
+            planner.combo(&br, &[Key::Char('~')]),
+            vec![
+                key(KeyCode::KEY_APOSTROPHE, 1),
+                key(KeyCode::KEY_APOSTROPHE, 0),
+                syn_event(),
+            ]
+        );
+        assert_eq!(
+            planner.code_up(KeyCode::KEY_RIGHTALT),
+            vec![key(KeyCode::KEY_RIGHTALT, 0), syn_event()]
+        );
+    }
+
+    #[test]
+    fn text_plan_is_atomic_and_has_one_frame_per_character() {
+        let br = build_map("br", "", "compose:caps");
+        let mut planner = EventPlanner::default();
+        assert!(planner.text_frames(&br, "okãno").is_none());
+        assert!(planner.held.is_empty(), "failed preflight changed key state");
+
+        let frames = planner.text_frames(&br, "aç\n").unwrap();
+        assert_eq!(frames.len(), 3);
+        assert_eq!(
+            frames[0],
+            vec![key(KeyCode::KEY_A, 1), key(KeyCode::KEY_A, 0), syn_event()]
+        );
+        assert_eq!(
+            frames[1],
+            vec![
+                key(KeyCode::KEY_SEMICOLON, 1),
+                key(KeyCode::KEY_SEMICOLON, 0),
+                syn_event(),
+            ]
+        );
+        assert_eq!(
+            frames[2],
+            vec![key(KeyCode::KEY_ENTER, 1), key(KeyCode::KEY_ENTER, 0), syn_event()]
+        );
+        assert!(planner.held.is_empty());
+    }
+
+    #[test]
+    fn text_does_not_add_enter_implicitly() {
+        let us = build_map("us", "", "");
+        let mut planner = EventPlanner::default();
+        assert_eq!(planner.text_frames(&us, "abc").unwrap().len(), 3);
+        assert!(planner.text_frames(&us, "\r").is_none());
+    }
+
+    #[test]
+    fn mouse_click_does_not_release_an_existing_button_hold() {
+        let mut planner = EventPlanner::default();
+        assert_eq!(
+            planner.code_down(KeyCode::BTN_RIGHT),
+            vec![key(KeyCode::BTN_RIGHT, 1), syn_event()]
+        );
+        assert_eq!(
+            planner.code_up(KeyCode::BTN_RIGHT),
+            vec![key(KeyCode::BTN_RIGHT, 0), syn_event()]
+        );
+        planner.press_code(KeyCode::BTN_LEFT, &mut Vec::new());
+        assert_eq!(planner.click(KeyCode::BTN_LEFT), vec![syn_event()]);
+        let mut release = Vec::new();
+        planner.release_code(KeyCode::BTN_LEFT, &mut release);
+        assert_eq!(release, vec![key(KeyCode::BTN_LEFT, 0)]);
+    }
+
+    #[test]
+    fn uinput_capability_round_trip_without_emitting_events() {
+        let mut injector = match UinputInjector::new() {
+            Ok(injector) => injector,
+            Err(error) => {
+                eprintln!("skipping uinput capability test: {error}");
+                return;
+            }
+        };
+        fn has_bit(bitmap: &str, bit: u16) -> bool {
+            let words: Vec<u64> = bitmap
+                .split_whitespace()
+                .map(|word| u64::from_str_radix(word, 16).expect("kernel hexadecimal bitmap"))
+                .collect();
+            let index = usize::from(bit / 64);
+            words
+                .iter()
+                .rev()
+                .nth(index)
+                .is_some_and(|word| word & (1_u64 << (bit % 64)) != 0)
         }
+
+        // Sysfs reads the newly created device's capabilities directly from
+        // the kernel, without opening its event node or waiting for udev ACLs.
+        let syspath = injector.dev.get_syspath().expect("virtual device syspath");
+        let keys = std::fs::read_to_string(syspath.join("capabilities/key"))
+            .expect("kernel key capabilities");
+        for code in [
+            KeyCode::KEY_ESC,
+            KeyCode::KEY_102ND,
+            KeyCode::KEY_RO,
+            KeyCode::KEY_COMPOSE,
+            KeyCode::KEY_F24,
+            KeyCode::KEY_MICMUTE,
+            KeyCode::BTN_LEFT,
+            KeyCode::BTN_RIGHT,
+            KeyCode::BTN_MIDDLE,
+        ] {
+            assert!(has_bit(&keys, code.0), "kernel did not report {code:?}");
+        }
+        let axes = std::fs::read_to_string(syspath.join("capabilities/rel"))
+            .expect("kernel relative-axis capabilities");
+        for axis in [
+            RelativeAxisCode::REL_X,
+            RelativeAxisCode::REL_Y,
+            RelativeAxisCode::REL_WHEEL,
+            RelativeAxisCode::REL_HWHEEL,
+            RelativeAxisCode::REL_WHEEL_HI_RES,
+            RelativeAxisCode::REL_HWHEEL_HI_RES,
+        ] {
+            assert!(has_bit(&axes, axis.0), "kernel did not report {axis:?}");
+        }
+        // No events are emitted while the device is attached to the session.
+        drop(injector);
     }
 }
