@@ -75,6 +75,9 @@
 # g = 140
 # b = 0
 
+# [rumble]
+# on_profile_switch = false     # short pulse when the profile changes
+
 # [gyro]                        # motion-sensor cursor (tray: "Gyro cursor")
 # enabled     = false
 # sensitivity = 12.0

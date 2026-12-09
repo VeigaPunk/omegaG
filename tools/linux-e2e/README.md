@@ -33,13 +33,13 @@ reaches your desktop while the tests run.
 
 | Path | Default | Where it is set |
 |---|---|---|
-| Working directory (config, logs, capture, control FIFO) | `/fast/scratch/omegag/e2e` | `SCRATCH` at the top of `run_e2e.py` |
-| Control FIFO | `<working directory>/ctl.fifo` | derived from `SCRATCH` |
-| Fixtures | `/fast/scratch/omegag/fixtures` | `--fixtures` argument in `Rig` in `run_e2e.py` |
+| Working directory (config, logs, capture, control FIFO) | `/fast/scratch/omegag/e2e` | `--workdir DIR` |
+| Control FIFO | `<working directory>/ctl.fifo` | derived from `--workdir` |
+| Fixtures | `/fast/scratch/omegag/fixtures` | `--fixtures DIR` |
 
-These are defaults for this development host. To run elsewhere, change the
-two values in `run_e2e.py` to a directory you can write to and use the same
-paths in the commands below.
+These are defaults for this development host. To run elsewhere, pass
+`--workdir` and `--fixtures` pointing at directories you can write to, and
+use the same paths in the commands below.
 
 ## 1. Capture fixtures (once)
 

@@ -24,7 +24,8 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-SCRATCH = "/fast/scratch/omegag/e2e"
+SCRATCH = "/fast/scratch/omegag/e2e"  # overridden by --workdir
+FIXTURES = "/fast/scratch/omegag/fixtures"  # overridden by --fixtures
 
 CONFIG = """
 profiles = 5
@@ -82,7 +83,7 @@ class Rig:
             self.pad_log = open(f"{SCRATCH}/uhid.log", "w")
             self.pad = subprocess.Popen(
                 ["sudo", sys.executable, f"{HERE}/uhid_dualsense.py",
-                 "--fixtures", "/fast/scratch/omegag/fixtures", "--control", self.fifo,
+                 "--fixtures", FIXTURES, "--control", self.fifo,
                  "--stream-hz", "250"],
                 stdout=self.pad_log, stderr=subprocess.STDOUT)
         deadline = time.monotonic() + 10
@@ -156,10 +157,15 @@ def letters(word):
 
 
 def main():
+    global SCRATCH, FIXTURES
     ap = argparse.ArgumentParser()
     ap.add_argument("--binary", default=f"{ROOT}/target/release/ds4cc")
     ap.add_argument("--external-pad", action="store_true")
+    ap.add_argument("--workdir", default=SCRATCH,
+                    help="config, logs, capture and control FIFO (FIFO: <workdir>/ctl.fifo)")
+    ap.add_argument("--fixtures", default=FIXTURES, help="output of capture_fixtures.py")
     opts = ap.parse_args()
+    SCRATCH, FIXTURES = opts.workdir, opts.fixtures
     rig = Rig(opts.binary, opts.external_pad)
     results = []
 
