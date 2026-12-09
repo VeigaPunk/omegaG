@@ -82,11 +82,12 @@ impl ActionQueue {
         self.wake.notify_one();
     }
 
-    /// Execute queued actions in order. `execute_action` blocks (SendInput /
-    /// uinput emit / process spawn + the 16 ms Enter guard), so each runs on
-    /// the blocking pool and is awaited before the next: exact FIFO order
-    /// without starving the async runtime.
-    async fn run_worker(self: Arc<Self>) {
+    /// Execute queued actions in order with `execute` (production:
+    /// `mapper::execute_action`). It blocks (SendInput / uinput emit /
+    /// process spawn + the 16 ms Enter guard), so each runs on the blocking
+    /// pool and is awaited before the next: exact FIFO order without
+    /// starving the async runtime.
+    async fn run_worker(self: Arc<Self>, execute: fn(&mapper::Action)) {
         loop {
             let next = self
                 .pending
@@ -96,7 +97,7 @@ impl ActionQueue {
             match next {
                 Some(action) => {
                     if let Err(e) =
-                        tokio::task::spawn_blocking(move || mapper::execute_action(&action)).await
+                        tokio::task::spawn_blocking(move || execute(&action)).await
                     {
                         log::warn!("action worker: execution task failed to join: {e}");
                     }
@@ -149,10 +150,8 @@ mod integration {
         use crate::detect::Detected;
         use crate::input::{DPad, UnifiedInput};
         use crate::mapper::{self, Action, MapperState};
-        use crate::status::{ControlCmd, Status};
         use std::sync::Arc;
         use std::sync::atomic::{AtomicBool, Ordering};
-        use tokio::sync::{mpsc, watch};
 
         /// `MapperState` with the A2 daemon API.
         pub struct Mapper {
@@ -248,26 +247,9 @@ mod integration {
             None
         }
 
-        /// D: `platform::linux::instance::acquire() -> Result<InstanceLock, AlreadyRunning>`.
-        pub fn acquire_instance() -> Result<(), String> {
-            Ok(())
-        }
-
         /// Whether the virtual input device exists (C/A2 surface it).
         pub fn injector_ok() -> bool {
             true
-        }
-
-        /// D: `tray::spawn_linux(status_rx, control_tx, rt)`. Today the
-        /// legacy tray drives the stick toggle through the shared flag; the
-        /// returned sender keeps it alive for the process lifetime.
-        pub fn spawn_tray(
-            _status_rx: watch::Receiver<Status>,
-            _control_tx: mpsc::UnboundedSender<ControlCmd>,
-            _rt: tokio::runtime::Handle,
-            mouse_stick_active: Arc<AtomicBool>,
-        ) -> std::sync::mpsc::Sender<crate::tray::TrayCmd> {
-            crate::tray::spawn(mouse_stick_active)
         }
     }
 }
@@ -710,7 +692,7 @@ async fn run_input_loop(
     // FIFO queue without drops: motion coalesces, presses/releases never wait
     // behind a backlog of cursor frames and are never discarded.
     let queue = ActionQueue::new();
-    let action_worker = tokio::spawn(Arc::clone(&queue).run_worker());
+    let action_worker = tokio::spawn(Arc::clone(&queue).run_worker(mapper::execute_action));
 
     loop {
         let read_result = handle.read().await;
@@ -1029,7 +1011,7 @@ mod linux_daemon {
 
     pub fn run(cli: CliFlags, signals: io::Result<OwnedFd>) {
         log::info!("DS4CC v3 starting...");
-        let _instance = match integration::acquire_instance() {
+        let _instance = match crate::platform::linux::instance::acquire() {
             Ok(lock) => lock,
             Err(already) => {
                 log::info!("{already}");
@@ -1074,19 +1056,13 @@ mod linux_daemon {
         });
         let (control_tx, control_rx) = mpsc::unbounded_channel();
 
-        let _tray = if cli.no_tray {
-            None
+        if cli.no_tray {
+            log::info!("--no-tray: running without tray icon");
         } else if !crate::tray::session_bus_available() {
             log::info!("No D-Bus session bus reachable — running without tray icon");
-            None
         } else {
-            Some(integration::spawn_tray(
-                status_rx,
-                control_tx.clone(),
-                rt.handle().clone(),
-                Arc::clone(&mouse_stick_active),
-            ))
-        };
+            crate::tray::spawn_linux(status_rx, control_tx.clone(), rt.handle().clone());
+        }
 
         rt.block_on(async move {
             let signals = match signals.and_then(AsyncFd::new) {
@@ -1104,7 +1080,7 @@ mod linux_daemon {
                 }
             };
             let queue = ActionQueue::new();
-            let worker = tokio::spawn(Arc::clone(&queue).run_worker());
+            let worker = tokio::spawn(Arc::clone(&queue).run_worker(mapper::execute_action));
             let daemon = Daemon {
                 touchpad_mouse: cfg.touchpad.enabled,
                 gyro_enabled: true,
@@ -1443,7 +1419,7 @@ mod tests {
     #[cfg(windows)]
     use super::suppress_semantic_input;
     use super::{ActionQueue, enqueue_coalescing};
-    use crate::mapper::{Action, VKey};
+    use crate::mapper::Action;
     use std::collections::VecDeque;
     use std::sync::Arc;
 
@@ -1453,20 +1429,20 @@ mod tests {
         for _ in 0..1000 {
             enqueue_coalescing(&mut q, Action::MouseMove { dx: 1, dy: -2 });
         }
-        enqueue_coalescing(&mut q, Action::KeyDown(vec![VKey::Control]));
+        enqueue_coalescing(&mut q, Action::KeyDown(Vec::new()));
         enqueue_coalescing(&mut q, Action::MouseMove { dx: 3, dy: 0 });
         enqueue_coalescing(&mut q, Action::Scroll { horizontal: 0, vertical: 120 });
         enqueue_coalescing(&mut q, Action::Scroll { horizontal: 5, vertical: 120 });
-        enqueue_coalescing(&mut q, Action::KeyUp(vec![VKey::Control]));
+        enqueue_coalescing(&mut q, Action::KeyUp(Vec::new()));
         let got: Vec<String> = q.iter().map(|a| format!("{a:?}")).collect();
         assert_eq!(
             got,
             [
                 "MouseMove { dx: 1000, dy: -2000 }",
-                "KeyDown([Control])",
+                "KeyDown([])",
                 "MouseMove { dx: 3, dy: 0 }",
                 "Scroll { horizontal: 5, vertical: 240 }",
-                "KeyUp([Control])",
+                "KeyUp([])",
             ]
         );
     }
@@ -1475,7 +1451,7 @@ mod tests {
     fn presses_are_never_merged_or_dropped() {
         let mut q = VecDeque::new();
         for _ in 0..100 {
-            enqueue_coalescing(&mut q, Action::KeyCombo(vec![VKey::Up]));
+            enqueue_coalescing(&mut q, Action::KeyCombo(Vec::new()));
         }
         assert_eq!(q.len(), 100);
     }
@@ -1483,17 +1459,26 @@ mod tests {
     /// The worker drains everything queued before `close`, in order, and
     /// then exits (shutdown releases are never lost).
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn worker_drains_queue_before_exit() {
+    async fn worker_drains_queue_in_order_before_exit() {
+        static EXECUTED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+        fn record(action: &Action) {
+            EXECUTED.lock().unwrap().push(format!("{action:?}"));
+        }
         let queue = ActionQueue::new();
-        queue.push(Action::KeyUp(vec![]));
-        queue.push(Action::KeyUp(vec![]));
+        queue.push(Action::KeyDown(Vec::new()));
+        queue.push(Action::MouseMove { dx: 1, dy: 1 });
+        queue.push(Action::KeyUp(Vec::new()));
         queue.close();
-        let worker = tokio::spawn(Arc::clone(&queue).run_worker());
+        let worker = tokio::spawn(Arc::clone(&queue).run_worker(record));
         tokio::time::timeout(std::time::Duration::from_secs(5), worker)
             .await
             .expect("worker exits after close")
             .unwrap();
         assert!(queue.pending.lock().unwrap().is_empty());
+        assert_eq!(
+            *EXECUTED.lock().unwrap(),
+            ["KeyDown([])", "MouseMove { dx: 1, dy: 1 }", "KeyUp([])"]
+        );
     }
 
     #[cfg(windows)]
