@@ -84,7 +84,7 @@ The tray's **Stick cursor**, **Touchpad cursor**, and **Gyro cursor** switches t
 
 ### Linux P1: `omp`
 
-Linux starts in P1. The table below shows the built-in values; an unchanged P1 also inherits `profile:next` for PS, repeating arrows on the D-pad, and empty values for `l2_full`, `r2_full`, `mute`, and every long action not listed.
+The Linux default map is built for driving [omp](https://omp.sh), the coding-agent CLI, from the controller on Omarchy / Hyprland. Linux starts in P1. The table below shows the built-in values; an unchanged P1 also inherits `profile:next` for PS, repeating arrows on the D-pad, and empty values for `l2_full`, `r2_full`, `mute`, and every long action not listed.
 
 | Key(s) | Shipped value | Plain meaning |
 |---|---|---|

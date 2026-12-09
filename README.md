@@ -113,8 +113,35 @@ reference — every button key, every kind of action, key names, long press,
 profiles, recipes and troubleshooting — is the
 **[mapping guide](docs/MAPPING.md)**.
 
-Linux ships its own default map; see
-[Linux: buttons and defaults](#buttons-and-defaults). The Windows defaults:
+### Linux: the omp map (default)
+
+The Linux default map is built for driving [omp](https://omp.sh) — the
+coding-agent CLI — from the controller on Omarchy / Hyprland.
+
+| Button | What it does |
+|---|---|
+| Cross (×) / Circle (○) | Enter / Esc |
+| Triangle (△) | types `/switch`, then Enter |
+| Square (□) | types `/restart`, then Enter |
+| Create | types `/export`, then Enter |
+| D-pad | arrow keys, repeating while held |
+| L1 / R1 | previous / next workspace, 1–5, wrapping around |
+| R2 | Super+Space — app launcher |
+| L2 | Super+Alt+Space — Omarchy menu |
+| L3 — tap / hold 750 ms | Alt+A / Super+A, then Super+C (copy) |
+| R3 — tap / hold 750 ms | Shift+Alt / Super+V (paste), then Enter |
+| Options | Super+Alt+Enter (tmux terminal), then types `cd projects` and `omp` |
+| Touchpad press — tap / hold 750 ms | left click / context menu |
+| Touchpad swipe, left stick | cursor |
+| Right stick | scroll |
+| PS | next profile |
+
+The exact values, with their key timings, are in
+[Linux: buttons and defaults](#buttons-and-defaults).
+
+### Classic map (Linux profile 2, Windows default)
+
+PS switches to the classic map on Linux; on Windows it is the default.
 
 | Button | Default | What it does |
 |---|---|---|
@@ -130,8 +157,8 @@ Linux ships its own default map; see
 | Share / Options | *(empty)* | unmapped |
 | Touchpad press | `new-window -c ~` | tmux: new window in your home directory; set it to `""` for a left click |
 | D-pad | `repeat:up` … `repeat:right` | arrow keys, repeating while held |
-| PS | `profile:next` | next profile (P1–P4) |
-| Mute | — | toggles the system microphone (DualSense only) |
+| PS | `profile:next` | next profile |
+| Mute | — | Windows: toggles the system microphone (DualSense only) |
 
 The right stick scrolls; the left stick and the touchpad move the cursor.
 
@@ -631,7 +658,8 @@ falls back to `wtype` (Wayland) or `xdotool` (X11).
 
 ### Buttons and defaults
 
-Linux ships two profiles: **P1 "omp"**, built for Omarchy (`[buttons]`),
+Linux ships two profiles: **P1 "omp"**, built for driving
+[omp](https://omp.sh) on Omarchy (`[buttons]`),
 and **P2 classic**, the v3.2.0 map (`[profile_1]`). Windows defaults are
 unchanged (classic map as P1, touchpad sensitivity 10 without
 acceleration).
