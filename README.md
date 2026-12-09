@@ -859,6 +859,15 @@ the expand arrow). omegaG survives waybar restarts and a late waybar start —
 it registers again when the tray watcher returns. If the icon disappears, run
 `omarchy restart waybar`.
 
+**Desktops without a system battery:** waybar's `battery` module adopts the
+controller's battery (`/sys/class/power_supply/ps-controller-battery-*`) and
+waybar aborts (SIGABRT) when the controller is unplugged or drops off
+Bluetooth after being connected for a while — taking the tray with it.
+Reproduced on waybar with a 40 s connect/remove cycle. Fix: remove
+`"battery"` from `modules-right` in `~/.config/waybar/config.jsonc`, then
+`omarchy restart waybar` (the omegaG tray status line shows the controller
+battery instead).
+
 GNOME needs the *AppIndicator and KStatusNotifierItem Support* extension;
 without a tray the daemon keeps running.
 
