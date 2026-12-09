@@ -19,7 +19,11 @@ SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 BIN_DIR="$HOME/.local/bin"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 AUTOSTART_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/autostart"
-RULES_DST=/etc/udev/rules.d/99-ds4cc.rules
+# Must sort before systemd's 73-seat-late.rules, which turns the uaccess tag
+# into ACLs; a later file tags too late and no ACL is ever applied.
+RULES_DST=/etc/udev/rules.d/70-ds4cc.rules
+# Name used by earlier releases (applied no ACLs: sorted after 73-seat-late).
+RULES_OLD=/etc/udev/rules.d/99-ds4cc.rules
 
 SUDO=""
 if [ "$(id -u)" -ne 0 ]; then
@@ -61,8 +65,11 @@ fi
 # ── 2. udev rule + uinput module ────────────────────────────────────────
 
 echo "==> udev rule $RULES_DST"
-if ! cmp -s "$SCRIPT_DIR/99-ds4cc.rules" "$RULES_DST" 2>/dev/null; then
-    $SUDO install -m 0644 "$SCRIPT_DIR/99-ds4cc.rules" "$RULES_DST"
+if ! cmp -s "$SCRIPT_DIR/70-ds4cc.rules" "$RULES_DST" 2>/dev/null; then
+    $SUDO install -m 0644 "$SCRIPT_DIR/70-ds4cc.rules" "$RULES_DST"
+fi
+if [ -e "$RULES_OLD" ]; then
+    $SUDO rm -f "$RULES_OLD"
 fi
 if [ ! -c /dev/uinput ]; then
     $SUDO modprobe uinput

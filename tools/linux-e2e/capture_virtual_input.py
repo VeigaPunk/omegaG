@@ -5,9 +5,10 @@ Waits for the daemon's uinput device (`ds4cc-virtual-input` by default),
 grabs it exclusively (EVIOCGRAB) so the compositor never sees the events,
 and prints one JSON object per event:
 
-    {"t": 0.0123, "type": "EV_KEY", "code": "KEY_LEFTCTRL", "value": 1}
+    {"t": 81234.5678, "type": "EV_KEY", "code": "KEY_LEFTCTRL", "value": 1}
 
-Stops after `--seconds` or `--max-events`, whichever comes first.
+`t` is CLOCK_MONOTONIC seconds (comparable across processes). Stops after
+`--seconds` or `--max-events`, whichever comes first.
 """
 
 import argparse
@@ -67,13 +68,16 @@ def main():
                     continue
                 seen += 1
                 print(json.dumps({
-                    "t": round(time.monotonic() - start, 4),
+                    "t": round(time.monotonic(), 4),
                     "type": ecodes.EV.get(ev.type, ev.type),
                     "code": code_name(ev.type, ev.code),
                     "value": ev.value,
                 }), flush=True)
     finally:
-        dev.ungrab()
+        try:
+            dev.ungrab()
+        except OSError:
+            pass  # device already gone (daemon exited)
         dev.close()
     return 0
 

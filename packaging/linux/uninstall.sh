@@ -8,7 +8,8 @@ BIN="$HOME/.local/bin/ds4cc"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 AUTOSTART="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/ds4cc.desktop"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/ds4cc"
-RULES=/etc/udev/rules.d/99-ds4cc.rules
+RULES=/etc/udev/rules.d/70-ds4cc.rules
+RULES_OLD=/etc/udev/rules.d/99-ds4cc.rules
 
 SUDO=""
 if [ "$(id -u)" -ne 0 ]; then
@@ -39,9 +40,9 @@ rm -f "$BIN"
 
 # ── 3. udev rule ────────────────────────────────────────────────────────
 
-if [ -e "$RULES" ]; then
+if [ -e "$RULES" ] || [ -e "$RULES_OLD" ]; then
     echo "==> Removing $RULES"
-    $SUDO rm -f "$RULES"
+    $SUDO rm -f "$RULES" "$RULES_OLD"
     $SUDO udevadm control --reload
     $SUDO udevadm trigger --subsystem-match=hidraw --subsystem-match=input --subsystem-match=misc
 fi

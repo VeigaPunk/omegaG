@@ -172,6 +172,7 @@ def handle_kernel_event(fd, features):
         size = struct.unpack_from("<H", data, 4 + 4096)[0]
         out = data[4:4 + size]
         print(f"output {out[:4].hex()} flags={out[1:3].hex()} "
+              f"rumble={out[3:5].hex() if size >= 5 else ''} "
               f"leds={out[44:48].hex() if size >= 48 else ''}", flush=True)
 
 
