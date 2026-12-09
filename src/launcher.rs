@@ -64,27 +64,15 @@ pub fn builtin_action(name: &str) -> Option<LauncherAction> {
 /// failure is logged and non-fatal.
 #[cfg(target_os = "linux")]
 pub fn launch_voice_app(app_command: &str) -> bool {
-    let argv: Vec<&str> = app_command.split_whitespace().collect();
-    let Some((prog, args)) = argv.split_first() else {
-        log::debug!("[voice] app_command is empty — voice app launch is a no-op");
+    let Some(argv) = crate::commands::parse_argv(app_command) else {
+        log::warn!("[voice] app_command has invalid quoting; not launched");
         return false;
     };
-    match std::process::Command::new(prog)
-        .args(args)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-    {
-        Ok(_child) => {
-            log::info!("Launched voice app: {app_command}");
-            true
-        }
-        Err(e) => {
-            log::warn!("Failed to launch voice app '{app_command}': {e}");
-            false
-        }
+    if argv.is_empty() {
+        log::debug!("[voice] app_command is empty — voice app launch is a no-op");
+        return false;
     }
+    crate::commands::spawn_argv(&argv)
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────
@@ -281,7 +269,7 @@ mod tests {
         // cross (LauncherText) comes before circle (KeyCombo)
         assert!(matches!(&actions[0], Action::LauncherText { .. }));
         assert!(
-            matches!(&actions[1], Action::KeyCombo(k) if *k == vec![crate::mapper::VKey::Control, crate::mapper::VKey::G])
+            matches!(&actions[1], Action::KeyCombo(k) if *k == vec![crate::keys::Key::Ctrl, crate::keys::Key::Char('g')])
         );
     }
 
@@ -380,8 +368,8 @@ mod tests {
         let actions = mapper.update(&i);
         assert!(
             actions.iter().any(|a| matches!(a, Action::KeySequence(seq)
-                if seq[0] == vec![crate::mapper::VKey::Control, crate::mapper::VKey::B]
-                && seq[1] == vec![crate::mapper::VKey::P]
+                if seq[0] == vec![crate::keys::Key::Ctrl, crate::keys::Key::Char('b')]
+                && seq[1] == vec![crate::keys::Key::Char('p')]
             )),
             "L1 default must still be tmux prev-window"
         );
@@ -394,9 +382,9 @@ mod tests {
         i.buttons.cross = true;
         let actions = mapper.update(&i);
         assert!(
-            actions.iter().any(
-                |a| matches!(a, Action::KeyCombo(k) if *k == vec![crate::mapper::VKey::Return])
-            ),
+            actions
+                .iter()
+                .any(|a| matches!(a, Action::KeyCombo(k) if *k == vec![crate::keys::Key::Enter])),
             "Cross default must still be Enter"
         );
     }
@@ -408,7 +396,7 @@ mod tests {
         i.buttons.r3 = true;
         let actions = mapper.update(&i);
         assert!(
-            actions.iter().any(|a| matches!(a, Action::KeyCombo(k) if *k == vec![crate::mapper::VKey::Control, crate::mapper::VKey::U])),
+            actions.iter().any(|a| matches!(a, Action::KeyCombo(k) if *k == vec![crate::keys::Key::Ctrl, crate::keys::Key::Char('u')])),
             "R3 default must still be Ctrl+U"
         );
     }

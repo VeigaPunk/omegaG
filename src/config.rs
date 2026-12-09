@@ -7,19 +7,27 @@ use std::collections::HashMap;
 #[derive(Debug, Deserialize)]
 #[serde(default)]
 pub struct Config {
+    /// Number of active slots (1–5). `[buttons]` is P1; `[profile_1]` is P2.
+    pub profiles: u8,
+    /// Optional per-slot RGB overrides, indexed by profile (0 = P1).
+    pub profile_lightbar: Vec<[u8; 3]>,
     pub lightbar: ColorConfig,
     pub scroll: ScrollConfig,
     pub stick_mouse: StickMouseConfig,
     pub touchpad: TouchpadConfig,
-    /// Profile P1 button map (active at startup). PS cycles P1→P2→P3→P4→P1.
+    /// Profile P1 button map (active at startup).
     pub buttons: ButtonsConfig,
-    /// Optional maps for P2–P4. Missing → ship [`ButtonsConfig::default`].
+    /// Optional maps for P2–P5. Missing → ship [`ButtonsConfig::default`].
     #[serde(default)]
     pub profile_1: Option<ButtonsConfig>,
     #[serde(default)]
     pub profile_2: Option<ButtonsConfig>,
     #[serde(default)]
     pub profile_3: Option<ButtonsConfig>,
+    #[serde(default)]
+    pub profile_4: Option<ButtonsConfig>,
+    pub rumble: RumbleConfig,
+    pub gyro: GyroConfig,
     pub tmux: TmuxConfig,
     pub launchers: HashMap<String, LauncherAction>,
     pub codex_micro: CodexMicroConfig,
@@ -193,16 +201,22 @@ impl Default for ScrollConfig {
 /// Button → action mapping.
 ///
 /// Each value is resolved at startup, in priority order:
-///   1. Empty string → unmapped (button does nothing)
-///   2. Tmux action name (e.g., "previous-window") → prefix + detected key
-///   3. Claude Code action name (e.g., "chat:cycleMode") → detected key sequence
-///      from ~/.claude/keybindings.json
-///   4. Launcher action name (e.g., "launcher:godspeed") → Unicode text
-///   5. Direct key combo (e.g., "ctrl+g", "Shift+7")
+///   1. Empty string → unmapped
+///   2. Tmux action name → prefix + detected key
+///   3. Claude Code action name → detected key sequence
+///   4. `launcher:<name>` → configured text (+Enter)
+///   5. `text:`, `line:`, `hold:`, `repeat:`, `seq:`, `exec:`, `sh:`, `hypr:`,
+///      `tmux:`, `mouse:`, `rumble:`, `profile:`, `mic:toggle`
+///   6. Direct combo or whitespace-separated chord sequence
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
 pub struct ButtonsConfig {
+    pub l2: String,
     pub l1: String,
+    pub ps: String,
+    pub mute: String,
+    pub l2_full: String,
+    pub r2_full: String,
     pub r1: String,
     pub r2: String,
     pub square: String,
@@ -214,11 +228,24 @@ pub struct ButtonsConfig {
     pub triangle: String,
     pub l3: String,
     pub r3: String,
+    pub dpad_up: String,
+    pub dpad_down: String,
+    pub dpad_left: String,
+    pub dpad_right: String,
 }
 
 impl Default for ButtonsConfig {
     fn default() -> Self {
         Self {
+            l2: "hold:ctrl+super".into(),
+            ps: "profile:next".into(),
+            mute: String::new(),
+            l2_full: String::new(),
+            r2_full: String::new(),
+            dpad_up: "repeat:up".into(),
+            dpad_down: "repeat:down".into(),
+            dpad_left: "repeat:left".into(),
+            dpad_right: "repeat:right".into(),
             l1: "previous-window".into(),
             r1: "next-window".into(),
             r2: "kill-window".into(),
@@ -299,12 +326,72 @@ pub struct TouchpadConfig {
     pub sensitivity: f32,
 }
 
+/// Profile-switch controller feedback.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct RumbleConfig {
+    pub on_profile_switch: bool,
+}
+
+impl Default for RumbleConfig {
+    fn default() -> Self {
+        Self {
+            on_profile_switch: false,
+        }
+    }
+}
+
+/// Optional gyro-driven relative cursor motion.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct GyroConfig {
+    pub enabled: bool,
+    /// Pixels per degree of controller rotation.
+    pub sensitivity: f32,
+    /// Angular-speed dead zone in degrees/second.
+    pub dead_zone: f32,
+    /// Button which must be held. Empty means always active.
+    pub activate: String,
+    pub invert_x: bool,
+    pub invert_y: bool,
+}
+
+impl Default for GyroConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            sensitivity: 12.0,
+            dead_zone: 1.5,
+            activate: String::new(),
+            invert_x: false,
+            invert_y: false,
+        }
+    }
+}
+
 impl Default for TouchpadConfig {
     fn default() -> Self {
         Self {
             enabled: true,
             sensitivity: 10.0,
         }
+    }
+}
+
+impl Config {
+    /// Whether any profile assigns a non-empty action to the mute button.
+    pub fn mute_mapped(&self) -> bool {
+        [
+            Some(&self.buttons),
+            self.profile_1.as_ref(),
+            self.profile_2.as_ref(),
+            self.profile_3.as_ref(),
+            self.profile_4.as_ref(),
+        ]
+        .into_iter()
+        .take(self.profiles.clamp(1, 5) as usize)
+        .flatten()
+        .any(|buttons| !buttons.mute.trim().is_empty())
     }
 }
 
@@ -319,6 +406,8 @@ impl Default for Config {
             },
         );
         Self {
+            profiles: 4,
+            profile_lightbar: Vec::new(),
             lightbar: ColorConfig::default(),
             scroll: ScrollConfig::default(),
             stick_mouse: StickMouseConfig::default(),
@@ -327,6 +416,9 @@ impl Default for Config {
             profile_1: None,
             profile_2: None,
             profile_3: None,
+            profile_4: None,
+            rumble: RumbleConfig::default(),
+            gyro: GyroConfig::default(),
             tmux: TmuxConfig::default(),
             launchers,
             codex_micro: CodexMicroConfig::default(),
@@ -412,12 +504,94 @@ mod tests {
         assert_eq!(config.buttons.circle, "escape");
         assert_eq!(config.buttons.square, "new-window");
         assert_eq!(config.buttons.touchpad, "new-window -c ~");
+        assert_eq!(config.profiles, 4);
+        assert_eq!(config.buttons.l2, "hold:ctrl+super");
+        assert_eq!(config.buttons.ps, "profile:next");
+        assert_eq!(config.buttons.dpad_up, "repeat:up");
+        assert_eq!(config.buttons.dpad_down, "repeat:down");
+        assert_eq!(config.buttons.dpad_left, "repeat:left");
+        assert_eq!(config.buttons.dpad_right, "repeat:right");
+        assert_eq!(config.buttons.mute, "");
+        assert_eq!(config.buttons.l2_full, "");
+        assert_eq!(config.buttons.r2_full, "");
+        assert!(!GyroConfig::default().enabled);
         let gs = config
             .launchers
             .get("godspeed")
             .expect("godspeed launcher must exist");
         assert_eq!(gs.text, "| godspeed");
         assert!(gs.enter, "godspeed built-in must submit Enter");
+    }
+
+    #[test]
+    fn deserialize_new_mapping_and_motion_fields() {
+        let config: Config = toml::from_str(
+            r#"
+            profiles = 5
+            profile_lightbar = [[1, 2, 3], [4, 5, 6]]
+            [buttons]
+            l2_full = "rumble:0,96,60"
+            r2_full = "mouse:right"
+            ps = "profile:5"
+            mute = "mic:toggle"
+            dpad_left = "repeat:home"
+            [profile_4]
+            cross = "exec:notify-send 'profile five'"
+            [gyro]
+            enabled = true
+            activate = "r1"
+            [rumble]
+            on_profile_switch = true
+            "#,
+        )
+        .unwrap();
+        assert_eq!(config.profiles, 5);
+        assert_eq!(config.profile_lightbar, vec![[1, 2, 3], [4, 5, 6]]);
+        assert_eq!(config.buttons.l2_full, "rumble:0,96,60");
+        assert_eq!(config.buttons.r2_full, "mouse:right");
+        assert_eq!(config.buttons.ps, "profile:5");
+        assert_eq!(config.buttons.mute, "mic:toggle");
+        assert_eq!(config.buttons.dpad_left, "repeat:home");
+        assert_eq!(config.buttons.dpad_down, "repeat:down");
+        assert_eq!(
+            config.profile_4.unwrap().cross,
+            "exec:notify-send 'profile five'"
+        );
+        assert!(config.gyro.enabled);
+        assert_eq!(config.gyro.activate, "r1");
+        assert_eq!(config.gyro.sensitivity, 12.0);
+        assert_eq!(config.gyro.dead_zone, 1.5);
+        assert!(!config.gyro.invert_x && !config.gyro.invert_y);
+        assert!(config.rumble.on_profile_switch);
+    }
+
+    #[test]
+    fn unknown_config_keys_remain_ignored() {
+        let config: Config =
+            toml::from_str("future_option = 1\n[buttons]\nfuture_button = \"enter\"\n").unwrap();
+        assert_eq!(config.profiles, 4);
+        assert_eq!(config.buttons.l2, "hold:ctrl+super");
+    }
+
+    #[test]
+    fn mute_mapped_scans_only_active_profiles() {
+        let mut config = Config::default();
+        assert!(!config.mute_mapped());
+        config.profiles = 5;
+        config.profile_4 = Some(ButtonsConfig {
+            mute: "mic:toggle".into(),
+            ..ButtonsConfig::default()
+        });
+        assert!(config.mute_mapped());
+        config.profiles = 4;
+        assert_eq!(config.profiles, 4);
+        assert!(config.profile_1.is_none());
+        assert!(!config.mute_mapped(), "P5 is outside the active count");
+        config.profile_1 = Some(ButtonsConfig {
+            mute: "mic:toggle".into(),
+            ..ButtonsConfig::default()
+        });
+        assert!(config.mute_mapped());
     }
 
     #[test]
