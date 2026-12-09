@@ -2,10 +2,12 @@
 //!
 //! Hyprland writes one `event>>data` line per compositor event to
 //! `$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket2.sock`.
-//! `activelayout>>…` means the active xkb layout changed, so the injector's
+//! `activelayout>>KEYBOARD,LAYOUT` announces a keyboard's active xkb layout;
+//! when it differs from the last one seen for that keyboard, the injector's
 //! cached char→keycode map must be rebuilt. No timers, no polling: the
 //! daemon awaits the socket in its `select!` and drops the arm on EOF.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::{
     io::{AsyncBufReadExt, BufReader, Lines},
@@ -42,12 +44,16 @@ pub fn request_layout_reload() {
     });
 }
 
-/// True for an `activelayout>>…` line (with or without its line ending).
-pub fn is_layout_event(line: &str) -> bool {
-    line.strip_suffix("\r\n")
+/// Parse an `activelayout>>KEYBOARD,LAYOUT` line (with or without its line
+/// ending) into `(keyboard, layout)`. A payload without a comma is treated
+/// as a layout for the unnamed keyboard.
+pub fn layout_event(line: &str) -> Option<(&str, &str)> {
+    let payload = line
+        .strip_suffix("\r\n")
         .or_else(|| line.strip_suffix('\n'))
         .unwrap_or(line)
-        .starts_with("activelayout>>")
+        .strip_prefix("activelayout>>")?;
+    Some(payload.split_once(',').unwrap_or(("", payload)))
 }
 
 /// Socket2 reader; `None` outside Hyprland or when the socket is missing.
@@ -55,6 +61,9 @@ pub struct LayoutEvents {
     /// `Lines::next_line` is cancellation-safe (a partial line stays
     /// buffered inside `Lines`), which a `select!` arm requires.
     lines: Lines<BufReader<UnixStream>>,
+    /// Last layout announced per keyboard. Hyprland re-announces the same
+    /// layout on focus and device changes; only a different one is a change.
+    seen: HashMap<String, String>,
 }
 
 impl LayoutEvents {
@@ -80,6 +89,7 @@ impl LayoutEvents {
     fn new(stream: UnixStream) -> Self {
         Self {
             lines: BufReader::new(stream).lines(),
+            seen: HashMap::new(),
         }
     }
 
@@ -87,8 +97,16 @@ impl LayoutEvents {
     pub async fn next_layout_change(&mut self) -> Option<()> {
         loop {
             match self.lines.next_line().await {
-                Ok(Some(line)) if is_layout_event(&line) => return Some(()),
-                Ok(Some(_)) => {}
+                Ok(Some(line)) => {
+                    let Some((keyboard, layout)) = layout_event(&line) else {
+                        continue;
+                    };
+                    if self.seen.get(keyboard).is_some_and(|last| last == layout) {
+                        continue;
+                    }
+                    self.seen.insert(keyboard.to_owned(), layout.to_owned());
+                    return Some(());
+                }
                 Ok(None) => {
                     log::info!("Hyprland layout event socket closed");
                     return None;
@@ -116,13 +134,16 @@ mod tests {
 
     #[test]
     fn parses_only_complete_active_layout_events() {
-        assert!(is_layout_event("activelayout>>us\n"));
-        assert!(is_layout_event("activelayout>>br,abnt2\r\n"));
-        assert!(!is_layout_event("activelayout>us\n"));
-        assert!(!is_layout_event("activewindow>>kitty\n"));
-        assert!(!is_layout_event("workspace>>2\n"));
-        assert!(!is_layout_event("prefix activelayout>>us\n"));
-        assert!(!is_layout_event("activelayout"));
+        assert_eq!(layout_event("activelayout>>us\n"), Some(("", "us")));
+        assert_eq!(
+            layout_event("activelayout>>at-kbd,Portuguese (Brazil)\r\n"),
+            Some(("at-kbd", "Portuguese (Brazil)"))
+        );
+        assert_eq!(layout_event("activelayout>us\n"), None);
+        assert_eq!(layout_event("activewindow>>kitty\n"), None);
+        assert_eq!(layout_event("workspace>>2\n"), None);
+        assert_eq!(layout_event("prefix activelayout>>us\n"), None);
+        assert_eq!(layout_event("activelayout"), None);
     }
 
     #[tokio::test]
@@ -136,8 +157,15 @@ mod tests {
             tokio::time::timeout(std::time::Duration::from_millis(50), events.next_layout_change())
                 .await;
         assert!(partial.is_err(), "partial line must not resolve");
-        theirs.write_all(b"out>>br\n").await.unwrap();
+        theirs.write_all(b"out>>kbd,br\n").await.unwrap();
         assert_eq!(events.next_layout_change().await, Some(()));
+        // The same layout announced again is not a change; a new one is.
+        theirs
+            .write_all(b"activelayout>>kbd,br\nactivelayout>>kbd,us\n")
+            .await
+            .unwrap();
+        assert_eq!(events.next_layout_change().await, Some(()));
+        assert_eq!(events.seen.get("kbd").map(String::as_str), Some("us"));
         drop(theirs);
         assert_eq!(events.next_layout_change().await, None);
     }
