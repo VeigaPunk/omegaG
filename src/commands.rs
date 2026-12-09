@@ -178,6 +178,71 @@ pub fn hypr(args: &[String]) -> bool {
     }
 }
 
+/// Switch workspace from Hyprland's current id without using a shell. This
+/// waits for both hyprctl calls, so the action worker preserves action order.
+pub fn workspace(dir: crate::mapper::WorkspaceDirection, min: i32, max: i32) -> bool {
+    workspace_with("hyprctl", dir, min, max)
+}
+
+fn workspace_with(
+    hyprctl: &str,
+    dir: crate::mapper::WorkspaceDirection,
+    min: i32,
+    max: i32,
+) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        let output = match Command::new(hyprctl)
+            .args(["-j", "activeworkspace"])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+        {
+            Ok(output) if output.status.success() => output,
+            Ok(output) => {
+                log::warn!("hyprctl activeworkspace exited with {}", output.status);
+                return false;
+            }
+            Err(error) => {
+                log::warn!("could not run hyprctl activeworkspace: {error}");
+                return false;
+            }
+        };
+        let Some(current) = serde_json::from_slice::<serde_json::Value>(&output.stdout)
+            .ok()
+            .and_then(|value| value.get("id")?.as_i64())
+            .and_then(|id| i32::try_from(id).ok())
+        else {
+            log::warn!("hyprctl activeworkspace returned no integer .id");
+            return false;
+        };
+        let target = crate::mapper::next_workspace(current, dir, min, max).to_string();
+        match Command::new(hyprctl)
+            .args(["dispatch", "workspace", &target])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+        {
+            Ok(status) if status.success() => true,
+            Ok(status) => {
+                log::warn!("hyprctl dispatch workspace exited with {status}");
+                false
+            }
+            Err(error) => {
+                log::warn!("could not run hyprctl dispatch workspace: {error}");
+                false
+            }
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (hyprctl, dir, min, max);
+        log::warn!("workspace: is only supported on Linux; action ignored");
+        false
+    }
+}
+
 pub fn tmux(args: &[String]) -> bool {
     #[cfg(target_os = "linux")]
     {
@@ -194,6 +259,8 @@ pub fn tmux(args: &[String]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::parse_argv;
+    #[cfg(target_os = "linux")]
+    use super::workspace_with;
 
     #[test]
     fn shell_words_preserve_literal_arguments() {
@@ -223,5 +290,38 @@ mod tests {
         for input in ["unterminated '", "bad \\", "bad \"escape\\"] {
             assert_eq!(parse_argv(input), None, "{input:?}");
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn workspace_reads_active_id_then_dispatches_wrapped_target() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = std::path::Path::new("/fast/scratch/omp-core/fake-hyprctl")
+            .join(std::process::id().to_string());
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("argv.log");
+        let program = dir.join("hyprctl");
+        std::fs::write(
+            &program,
+            format!(
+                "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\nif [ \"$1\" = -j ]; then printf '{{\"id\":5}}'; fi\n",
+                log.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        assert!(workspace_with(
+            program.to_str().unwrap(),
+            crate::mapper::WorkspaceDirection::Next,
+            1,
+            5,
+        ));
+        assert_eq!(
+            std::fs::read_to_string(log).unwrap(),
+            "-j activeworkspace\ndispatch workspace 1\n"
+        );
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

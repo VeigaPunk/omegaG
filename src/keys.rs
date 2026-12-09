@@ -662,7 +662,7 @@ fn key_from_name(s: &str) -> Option<Key> {
         "pause" => Key::Pause,
         "capslock" => Key::CapsLock,
         "numlock" => Key::NumLock,
-        "menu" | "apps" | "compose" | "context" => Key::Compose,
+        "menu" | "apps" | "compose" | "context" | "contextmenu" => Key::Compose,
         "102nd" | "iso" | "iso102nd" | "oem102" | "lsgt" => Key::Iso102nd,
         "ro" | "abnt" | "abntc1" => Key::Ro,
         "kp0" | "numpad0" => Key::Kp0,
@@ -1032,7 +1032,14 @@ mod tests {
 
     #[test]
     fn compose_aliases_resolve_to_context_menu_key() {
-        for name in ["menu", "apps", "compose", "context"] {
+        for name in [
+            "menu",
+            "apps",
+            "compose",
+            "context",
+            "contextmenu",
+            "ContextMenu",
+        ] {
             assert_eq!(parse(name), vec![Key::Compose], "{name}");
             assert_eq!(Key::Compose.to_win_vk(), (0x5D, None), "{name}");
         }

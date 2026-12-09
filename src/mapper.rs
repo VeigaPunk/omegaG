@@ -78,17 +78,67 @@ pub enum Action {
     KeyDown(Vec<Key>),
     KeyUp(Vec<Key>),
     KeySequence(Vec<Vec<Key>>),
-    Scroll { horizontal: i32, vertical: i32 },
-    MouseMove { dx: i32, dy: i32 },
+    Scroll {
+        horizontal: i32,
+        vertical: i32,
+    },
+    MouseMove {
+        dx: i32,
+        dy: i32,
+    },
     MouseClick,
-    MouseButton { button: MouseButton, pressed: bool },
-    LauncherText { text: String, enter: bool },
-    Rumble { left: u8, right: u8, ms: u32 },
+    MouseButton {
+        button: MouseButton,
+        pressed: bool,
+    },
+    LauncherText {
+        text: String,
+        enter: bool,
+    },
+    Rumble {
+        left: u8,
+        right: u8,
+        ms: u32,
+    },
     Exec(Vec<String>),
     Shell(String),
     Hypr(Vec<String>),
     Tmux(Vec<String>),
     Mic,
+    Macro(Vec<MacroStep>),
+    Workspace {
+        dir: WorkspaceDirection,
+        min: i32,
+        max: i32,
+    },
+}
+
+/// One explicit macro operation. Text uses the same literal-text path as
+/// `text:`; no implicit waits or key releases are inserted into this grammar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MacroStep {
+    Down(Key),
+    Up(Key),
+    WaitMs(u64),
+    Text(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkspaceDirection {
+    Previous,
+    Next,
+}
+
+#[cfg(any(target_os = "linux", test))]
+/// Calculate a workspace with wrapping. Any id outside the range jumps to
+/// the entry edge for Next, or the exit edge for Previous.
+pub fn next_workspace(current: i32, dir: WorkspaceDirection, min: i32, max: i32) -> i32 {
+    match dir {
+        WorkspaceDirection::Next if current >= min && current < max => current + 1,
+        WorkspaceDirection::Next => min,
+        WorkspaceDirection::Previous if current > min && current <= max => current - 1,
+        WorkspaceDirection::Previous => max,
+    }
 }
 
 impl Action {
@@ -300,8 +350,11 @@ enum ResolvedAction {
     Hold(Hold),
     Repeat(Vec<Key>),
     Profile(ProfileChange),
+    Long {
+        base: Option<Box<ResolvedAction>>,
+        action: Box<ResolvedAction>,
+    },
 }
-
 /// Resolved configurable mappings (computed once at startup).
 #[derive(Clone)]
 struct ButtonMap {
@@ -348,7 +401,110 @@ fn parse_mouse_button(value: &str) -> Option<MouseButton> {
     }
 }
 
+/// Parse a macro body, returning the first whitespace-delimited bad token.
+/// Quoted text may contain spaces, and only `\"` and `\\` are escapes there.
+pub fn parse_macro(value: &str) -> Result<Vec<MacroStep>, String> {
+    let mut steps = Vec::new();
+    let mut rest = value;
+    while let Some(first) = rest.find(|c: char| !c.is_whitespace()) {
+        rest = &rest[first..];
+        if rest.starts_with('"') {
+            let token = rest;
+            let mut text = String::new();
+            let mut chars = rest[1..].char_indices();
+            let end = loop {
+                let Some((offset, c)) = chars.next() else {
+                    return Err(token.into());
+                };
+                match c {
+                    '"' => break offset + 2,
+                    '\\' => match chars.next() {
+                        Some((_, escaped @ ('"' | '\\'))) => text.push(escaped),
+                        _ => return Err(token.into()),
+                    },
+                    _ => text.push(c),
+                }
+            };
+            if rest[end..]
+                .chars()
+                .next()
+                .is_some_and(|c| !c.is_whitespace())
+            {
+                return Err(token.into());
+            }
+            steps.push(MacroStep::Text(text));
+            rest = &rest[end..];
+            continue;
+        }
+        let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+        let token = &rest[..end];
+        let step = match token.chars().next() {
+            Some(kind @ ('+' | '-')) => crate::keys::parse_combo(&token[1..])
+                .filter(|keys| keys.len() == 1)
+                .map(|keys| {
+                    if kind == '+' {
+                        MacroStep::Down(keys[0])
+                    } else {
+                        MacroStep::Up(keys[0])
+                    }
+                }),
+            Some('~') => token[1..]
+                .parse::<u64>()
+                .ok()
+                .filter(|ms| *ms <= 5_000)
+                .map(MacroStep::WaitMs),
+            _ => None,
+        };
+        let Some(step) = step else {
+            return Err(token.into());
+        };
+        steps.push(step);
+        rest = &rest[end..];
+    }
+    if steps.is_empty() {
+        Err(value.into())
+    } else {
+        Ok(steps)
+    }
+}
+
+fn parse_workspace(value: &str) -> Option<Action> {
+    let (dir, range) = value
+        .split_once(':')
+        .map_or((value, None), |(dir, range)| (dir, Some(range)));
+    let dir = match dir {
+        "prev" => WorkspaceDirection::Previous,
+        "next" => WorkspaceDirection::Next,
+        _ => return None,
+    };
+    let (min, max) = match range {
+        None => (1, 5),
+        Some(range) => {
+            let (min, max) = range.split_once('-')?;
+            let min = min.parse::<i32>().ok()?;
+            let max = max.parse::<i32>().ok()?;
+            if min <= 0 || max < min {
+                return None;
+            }
+            (min, max)
+        }
+    };
+    Some(Action::Workspace { dir, min, max })
+}
+
 fn resolve_grammar(value: &str) -> Option<ResolvedAction> {
+    if let Some(value) = value.strip_prefix("macro:") {
+        return match parse_macro(value) {
+            Ok(steps) => Some(ResolvedAction::Fire(Action::Macro(steps))),
+            Err(token) => {
+                log::warn!("mapping {value:?} unmapped: invalid macro token {token:?}");
+                None
+            }
+        };
+    }
+    if let Some(value) = value.strip_prefix("workspace:") {
+        return parse_workspace(value).map(ResolvedAction::Fire);
+    }
     if let Some(text) = value.strip_prefix("text:") {
         return (!text.is_empty()).then(|| {
             ResolvedAction::Fire(Action::LauncherText {
@@ -507,30 +663,60 @@ impl ButtonMap {
         };
 
         let fields = [
-            &buttons.l1,
-            &buttons.r1,
-            &buttons.l2,
-            &buttons.r2,
-            &buttons.square,
-            &buttons.share,
-            &buttons.options,
-            &buttons.cross,
-            &buttons.circle,
-            &buttons.triangle,
-            &buttons.l3,
-            &buttons.r3,
-            &buttons.ps,
-            &buttons.touchpad,
-            &buttons.mute,
-            &buttons.l2_full,
-            &buttons.r2_full,
-            &buttons.dpad_up,
-            &buttons.dpad_down,
-            &buttons.dpad_left,
-            &buttons.dpad_right,
+            (&buttons.l1, &buttons.l1_long),
+            (&buttons.r1, &buttons.r1_long),
+            (&buttons.l2, &buttons.l2_long),
+            (&buttons.r2, &buttons.r2_long),
+            (&buttons.square, &buttons.square_long),
+            (&buttons.share, &buttons.share_long),
+            (&buttons.options, &buttons.options_long),
+            (&buttons.cross, &buttons.cross_long),
+            (&buttons.circle, &buttons.circle_long),
+            (&buttons.triangle, &buttons.triangle_long),
+            (&buttons.l3, &buttons.l3_long),
+            (&buttons.r3, &buttons.r3_long),
+            (&buttons.ps, &buttons.ps_long),
+            (&buttons.touchpad, &buttons.touchpad_long),
+            (&buttons.mute, &buttons.mute_long),
+            (&buttons.l2_full, &buttons.l2_full_long),
+            (&buttons.r2_full, &buttons.r2_full_long),
+            (&buttons.dpad_up, &buttons.dpad_up_long),
+            (&buttons.dpad_down, &buttons.dpad_down_long),
+            (&buttons.dpad_left, &buttons.dpad_left_long),
+            (&buttons.dpad_right, &buttons.dpad_right_long),
         ];
         Self {
-            actions: fields.into_iter().map(|value| resolve(value)).collect(),
+            actions: fields
+                .into_iter()
+                .map(|(base, long)| {
+                    let base = resolve(base);
+                    if long.is_empty() {
+                        return base;
+                    }
+                    if matches!(
+                        base,
+                        Some(ResolvedAction::Hold(_) | ResolvedAction::Repeat(_))
+                    ) {
+                        log::warn!("_long ignored for hold:/repeat: base mapping {long:?}");
+                        return base;
+                    }
+                    match resolve(long) {
+                        Some(action @ (ResolvedAction::Fire(_) | ResolvedAction::Click(_))) => {
+                            Some(ResolvedAction::Long {
+                                base: base.map(Box::new),
+                                action: Box::new(action),
+                            })
+                        }
+                        Some(_) => {
+                            log::warn!(
+                                "_long requires a fire-once or mouse mapping; ignored {long:?}"
+                            );
+                            base
+                        }
+                        None => None,
+                    }
+                })
+                .collect(),
         }
     }
 
@@ -545,6 +731,15 @@ struct SlotState {
     hold: Option<Hold>,
     repeat: Option<Action>,
     repeat_timer: RepeatTimer,
+    long_press: Option<LongPress>,
+}
+
+#[derive(Clone)]
+struct LongPress {
+    started: Instant,
+    fired: bool,
+    base: Option<ResolvedAction>,
+    action: ResolvedAction,
 }
 
 /// Main mapper state.
@@ -564,8 +759,14 @@ pub struct MapperState {
     mouse_stick_active: Arc<AtomicBool>,
     prev_touch: Option<(usize, u16, u16)>,
     touch_suppression_frames: u8,
+    long_press_ms: u64,
     touchpad_enabled: bool,
     touchpad_sensitivity: f32,
+    touchpad_acceleration: bool,
+    touch_accel_x: f64,
+    touch_accel_y: f64,
+    touch_speed: f64,
+    touch_last: Option<Instant>,
     #[cfg(any(target_os = "linux", test))]
     gyro_configured: bool,
     gyro_enabled: bool,
@@ -607,12 +808,13 @@ impl MapperState {
     ) -> Self {
         let resolve =
             |b: &ButtonsConfig| ButtonMap::resolve(b, &cfg.tmux, detected, &cfg.launchers);
+        let classic = ButtonsConfig::classic();
         let profiles = vec![
             resolve(&cfg.buttons),
-            resolve(cfg.profile_1.as_ref().unwrap_or(&ButtonsConfig::default())),
-            resolve(cfg.profile_2.as_ref().unwrap_or(&ButtonsConfig::default())),
-            resolve(cfg.profile_3.as_ref().unwrap_or(&ButtonsConfig::default())),
-            resolve(cfg.profile_4.as_ref().unwrap_or(&ButtonsConfig::default())),
+            resolve(cfg.profile_1.as_ref().unwrap_or(&classic)),
+            resolve(cfg.profile_2.as_ref().unwrap_or(&classic)),
+            resolve(cfg.profile_3.as_ref().unwrap_or(&classic)),
+            resolve(cfg.profile_4.as_ref().unwrap_or(&classic)),
         ];
         if !(1..=5).contains(&cfg.profiles) {
             log::warn!("profiles must be 1..=5; clamping {}", cfg.profiles);
@@ -644,8 +846,14 @@ impl MapperState {
             mouse_stick_active,
             prev_touch: None,
             touch_suppression_frames: 0,
+            long_press_ms: cfg.long_press_ms,
             touchpad_enabled: cfg.touchpad.enabled,
             touchpad_sensitivity: cfg.touchpad.sensitivity,
+            touchpad_acceleration: cfg.touchpad.acceleration,
+            touch_accel_x: 0.0,
+            touch_accel_y: 0.0,
+            touch_speed: 0.0,
+            touch_last: None,
             #[cfg(any(target_os = "linux", test))]
             gyro_configured: cfg.gyro.enabled,
             gyro_enabled: cfg.gyro.enabled,
@@ -660,7 +868,6 @@ impl MapperState {
             profiles,
             profile_count: cfg.profiles.clamp(1, 5),
             active_profile: Profile::P1,
-            #[cfg(any(target_os = "linux", test))]
             #[cfg(any(target_os = "linux", test))]
             default_lightbar: [cfg.lightbar.r, cfg.lightbar.g, cfg.lightbar.b],
             #[cfg(any(target_os = "linux", test))]
@@ -783,6 +990,31 @@ impl MapperState {
         }
     }
 
+    fn fire_resolved(
+        control: Control,
+        mapped: Option<&ResolvedAction>,
+        touch_click: bool,
+        actions: &mut Vec<Action>,
+    ) {
+        match mapped {
+            Some(ResolvedAction::Fire(action)) => actions.push(action.clone()),
+            Some(ResolvedAction::Click(button)) => {
+                actions.push(Action::MouseButton {
+                    button: *button,
+                    pressed: true,
+                });
+                actions.push(Action::MouseButton {
+                    button: *button,
+                    pressed: false,
+                });
+            }
+            // Legacy fallback: an unmapped physical pad click is a left click
+            // only while touchpad mouse is enabled.
+            None if control == Control::Touchpad && touch_click => actions.push(Action::MouseClick),
+            _ => {}
+        }
+    }
+
     fn process_control(
         &mut self,
         control: Control,
@@ -791,61 +1023,76 @@ impl MapperState {
         now: Instant,
         actions: &mut Vec<Action>,
     ) {
+        let touch_click = self.touchpad_enabled;
         let index = control.index();
         let was_down = self.slots[index].down;
-        if down && !was_down {
-            if let Some(ResolvedAction::Profile(change)) = mapped {
+        if down {
+            if let Some(ResolvedAction::Profile(change)) = mapped.filter(|_| !was_down) {
                 self.change_profile(*change, actions);
             } else {
                 let slot = &mut self.slots[index];
-                match mapped {
-                    Some(ResolvedAction::Fire(action)) => actions.push(action.clone()),
-                    Some(ResolvedAction::Click(button)) => {
-                        actions.push(Action::MouseButton {
-                            button: *button,
-                            pressed: true,
+                if !was_down {
+                    if let Some(ResolvedAction::Long { base, action }) = mapped {
+                        slot.long_press = Some(LongPress {
+                            started: now,
+                            fired: false,
+                            base: base.as_deref().cloned(),
+                            action: action.as_ref().clone(),
                         });
-                        actions.push(Action::MouseButton {
-                            button: *button,
-                            pressed: false,
-                        });
+                    } else {
+                        Self::fire_resolved(control, mapped, touch_click, actions);
                     }
-                    Some(ResolvedAction::Hold(hold)) => {
-                        match hold {
-                            Hold::Keys(keys) => actions.push(Action::KeyDown(keys.clone())),
-                            Hold::Mouse(button) => actions.push(Action::MouseButton {
-                                button: *button,
-                                pressed: true,
-                            }),
+                    match mapped {
+                        Some(ResolvedAction::Hold(hold)) => {
+                            match hold {
+                                Hold::Keys(keys) => actions.push(Action::KeyDown(keys.clone())),
+                                Hold::Mouse(button) => actions.push(Action::MouseButton {
+                                    button: *button,
+                                    pressed: true,
+                                }),
+                            }
+                            slot.hold = Some(hold.clone());
                         }
-                        slot.hold = Some(hold.clone());
+                        Some(ResolvedAction::Repeat(keys)) => {
+                            slot.repeat = Some(Action::KeyCombo(keys.clone()));
+                            slot.repeat_timer.on_press(now);
+                        }
+                        _ => {}
                     }
-                    Some(ResolvedAction::Repeat(keys)) => {
-                        slot.repeat = Some(Action::KeyCombo(keys.clone()));
-                        slot.repeat_timer.on_press(now);
-                    }
-                    None | Some(ResolvedAction::Profile(_)) => {}
                 }
-                if control == Control::Touchpad && mapped.is_none() && self.touchpad_enabled {
-                    // Legacy fallback: the physical pad click is a left click
-                    // only when it has no configured action.
-                    actions.push(Action::MouseClick);
+                let pending = slot
+                    .long_press
+                    .as_ref()
+                    .filter(|long| {
+                        !long.fired
+                            && now.duration_since(long.started).as_millis() as u64
+                                >= self.long_press_ms
+                    })
+                    .cloned();
+                if let Some(long) = pending {
+                    Self::fire_resolved(control, Some(&long.action), false, actions);
+                    slot.long_press.as_mut().expect("pending long press").fired = true;
                 }
-            }
-        } else if down {
-            let slot = &mut self.slots[index];
-            if slot.repeat_timer.on_hold(now)
-                && let Some(action) = &slot.repeat
-            {
-                actions.push(action.clone());
+                if was_down
+                    && slot.repeat_timer.on_hold(now)
+                    && let Some(action) = &slot.repeat
+                {
+                    actions.push(action.clone());
+                }
             }
         } else if was_down {
-            Self::release_slot(&mut self.slots[index], actions);
+            Self::release_slot(control, &mut self.slots[index], true, touch_click, actions);
         }
         self.slots[index].down = down;
     }
 
-    fn release_slot(slot: &mut SlotState, actions: &mut Vec<Action>) {
+    fn release_slot(
+        control: Control,
+        slot: &mut SlotState,
+        fire_short: bool,
+        touch_click: bool,
+        actions: &mut Vec<Action>,
+    ) {
         match slot.hold.take() {
             Some(Hold::Keys(keys)) => actions.push(Action::KeyUp(keys)),
             Some(Hold::Mouse(button)) => actions.push(Action::MouseButton {
@@ -856,6 +1103,11 @@ impl MapperState {
         }
         slot.repeat = None;
         slot.repeat_timer.on_release();
+        if let Some(long) = slot.long_press.take() {
+            if fire_short && !long.fired {
+                Self::fire_resolved(control, long.base.as_ref(), touch_click, actions);
+            }
+        }
     }
 
     fn handle_control(
@@ -868,9 +1120,11 @@ impl MapperState {
         let index = control.index();
         let was_down = self.slots[index].down;
         if down == was_down {
-            let repeating = self.slots[index].repeat.is_some()
-                || self.slots[index].repeat_timer.pending_since.is_some();
-            if down && repeating {
+            let slot = &self.slots[index];
+            let pending = slot.repeat.is_some()
+                || slot.repeat_timer.pending_since.is_some()
+                || slot.long_press.as_ref().is_some_and(|long| !long.fired);
+            if down && pending {
                 self.process_control(control, true, None, now, actions);
             }
             return;
@@ -881,6 +1135,10 @@ impl MapperState {
 
     /// Given current input, return actions for changed controls and analog motion.
     pub fn update(&mut self, input: &UnifiedInput) -> Vec<Action> {
+        self.update_at(input, Instant::now())
+    }
+
+    fn update_at(&mut self, input: &UnifiedInput, now: Instant) -> Vec<Action> {
         let mut actions = Vec::new();
         if self.profile_feedback_pending {
             self.profile_feedback_pending = false;
@@ -892,8 +1150,7 @@ impl MapperState {
                 });
             }
         }
-        let now = Instant::now();
-        self.process_touchpad(input, &mut actions);
+        self.process_touchpad(input, now, &mut actions);
         self.process_stick_mouse(input, &mut actions);
 
         if input.l2_analog >= 250 {
@@ -925,8 +1182,8 @@ impl MapperState {
     }
 
     #[cfg(any(target_os = "linux", test))]
-    /// True only while readiness ticks are needed by active analog motion or
-    /// a pending/held repeat. Neutral inputs have no timer work.
+    /// True only while readiness ticks are needed by active analog motion,
+    /// pending/held repeat, or an undecided long press.
     pub fn needs_tick(&self, input: &UnifiedInput) -> bool {
         if self.stick_mouse_enabled
             && self.mouse_stick_active.load(Ordering::Relaxed)
@@ -949,18 +1206,22 @@ impl MapperState {
                 Control::R2Full => self.r2_full_down,
                 _ => control.down(input),
             };
-            if down && (slot.repeat.is_some() || slot.repeat_timer.pending_since.is_some()) {
+            if down
+                && (slot.repeat.is_some()
+                    || slot.repeat_timer.pending_since.is_some()
+                    || slot.long_press.as_ref().is_some_and(|long| !long.fired))
+            {
                 return true;
             }
         }
         self.gyro_active(input)
     }
 
-    /// Release every held keyboard/mouse mapping and clear all repeat state.
+    /// Release every held keyboard/mouse mapping and clear repeat/long state.
     pub fn force_release_holds(&mut self) -> Vec<Action> {
         let mut actions = Vec::new();
-        for slot in &mut self.slots {
-            Self::release_slot(slot, &mut actions);
+        for (control, slot) in Control::ALL.into_iter().zip(&mut self.slots) {
+            Self::release_slot(control, slot, false, false, &mut actions);
             slot.down = false;
         }
         self.l2_full_down = false;
@@ -1020,12 +1281,28 @@ impl MapperState {
         }
     }
 
+    /// Reset contact state so a new contact never moves on its first frame.
+    fn reset_touch_motion(&mut self) {
+        self.prev_touch = None;
+        self.touch_accel_x = 0.0;
+        self.touch_accel_y = 0.0;
+        self.touch_speed = 0.0;
+        self.touch_last = None;
+    }
+
+    /// Pure speed-to-gain curve used by the accelerated touchpad path.
+    fn touch_gain(sensitivity: f32, speed: f64) -> f64 {
+        let t = ((speed - 300.0) / (4_000.0 - 300.0)).clamp(0.0, 1.0);
+        let smoothstep = t * t * (3.0 - 2.0 * t);
+        f64::from(sensitivity) * (0.35 + 1.25 * smoothstep)
+    }
+
     /// Track a single active MT slot, replacing it without applying a delta
     /// when a finger hands off to another slot. Physical clicks suppress
     /// motion for the press frame and the following two frames.
-    fn process_touchpad(&mut self, input: &UnifiedInput, actions: &mut Vec<Action>) {
+    fn process_touchpad(&mut self, input: &UnifiedInput, now: Instant, actions: &mut Vec<Action>) {
         if !self.touchpad_enabled {
-            self.prev_touch = None;
+            self.reset_touch_motion();
             self.touch_suppression_frames = 0;
             return;
         }
@@ -1047,23 +1324,55 @@ impl MapperState {
                     .map(|(slot, point)| (slot, *point))
             });
         let Some((slot, point)) = selected else {
-            self.prev_touch = None;
+            self.reset_touch_motion();
             return;
         };
+        if self
+            .prev_touch
+            .is_none_or(|(previous_slot, _, _)| previous_slot != slot)
+        {
+            self.reset_touch_motion();
+        }
         if let Some((previous_slot, px, py)) = self.prev_touch
             && previous_slot == slot
             && self.touch_suppression_frames == 0
         {
             let raw_dx = point.x as i32 - px as i32;
             let raw_dy = point.y as i32 - py as i32;
-            let dx = (raw_dx as f32 * self.touchpad_sensitivity) as i32;
-            let dy = (raw_dy as f32 * self.touchpad_sensitivity) as i32;
+            let (dx, dy) = if self.touchpad_acceleration {
+                let dt = self
+                    .touch_last
+                    .map_or(0.0, |last| now.duration_since(last).as_secs_f64());
+                if dt > 0.0 {
+                    let distance = f64::from(raw_dx).hypot(f64::from(raw_dy));
+                    let speed = distance / dt;
+                    self.touch_speed = if self.touch_speed == 0.0 {
+                        speed
+                    } else {
+                        0.5 * speed + 0.5 * self.touch_speed
+                    };
+                }
+                let gain = Self::touch_gain(self.touchpad_sensitivity, self.touch_speed);
+                self.touch_accel_x += f64::from(raw_dx) * gain;
+                self.touch_accel_y += f64::from(raw_dy) * gain;
+                let dx = self.touch_accel_x.trunc() as i32;
+                let dy = self.touch_accel_y.trunc() as i32;
+                self.touch_accel_x -= f64::from(dx);
+                self.touch_accel_y -= f64::from(dy);
+                (dx, dy)
+            } else {
+                (
+                    (raw_dx as f32 * self.touchpad_sensitivity) as i32,
+                    (raw_dy as f32 * self.touchpad_sensitivity) as i32,
+                )
+            };
             if dx != 0 || dy != 0 {
                 log::debug!("TouchpadMove raw=({raw_dx},{raw_dy}) scaled=({dx},{dy})");
                 actions.push(Action::MouseMove { dx, dy });
             }
         }
         self.prev_touch = Some((slot, point.x, point.y));
+        self.touch_last = Some(now);
     }
 
     #[inline]
@@ -1660,6 +1969,34 @@ pub fn execute_action(action: &Action) {
             crate::commands::tmux(args);
         }
         Action::Mic => crate::mic::toggle_mute(),
+        Action::Macro(steps) => execute_macro(steps),
+        Action::Workspace { dir, min, max } => {
+            crate::commands::workspace(*dir, *min, *max);
+        }
+    }
+}
+
+fn execute_macro(steps: &[MacroStep]) {
+    let mut held = Vec::new();
+    for step in steps {
+        match step {
+            MacroStep::Down(key) => {
+                injector().lock().expect("injector poisoned").key_down(*key);
+                held.push(*key);
+            }
+            MacroStep::Up(key) => {
+                injector().lock().expect("injector poisoned").key_up(*key);
+                if let Some(index) = held.iter().rposition(|held| held == key) {
+                    held.remove(index);
+                }
+            }
+            MacroStep::WaitMs(ms) => std::thread::sleep(std::time::Duration::from_millis(*ms)),
+            MacroStep::Text(text) => send_launcher_text(text, false),
+        }
+    }
+    let mut injector = injector().lock().expect("injector poisoned");
+    for key in held.into_iter().rev() {
+        injector.key_up(key);
     }
 }
 
@@ -2009,8 +2346,349 @@ mod tests {
         input
     }
 
+    fn classic_cfg() -> crate::config::Config {
+        crate::config::Config {
+            profiles: 4,
+            buttons: ButtonsConfig::classic(),
+            profile_1: None,
+            touchpad: crate::config::TouchpadConfig {
+                enabled: true,
+                sensitivity: 10.0,
+                acceleration: false,
+            },
+            ..crate::config::Config::default()
+        }
+    }
+
+    fn classic_mapper() -> MapperState {
+        MapperState::new(
+            &classic_cfg(),
+            &Detected::default(),
+            Arc::new(AtomicBool::new(true)),
+        )
+    }
+
+    fn omp_mapper(f: impl FnOnce(&mut crate::config::Config)) -> MapperState {
+        let mut cfg = crate::config::Config {
+            buttons: ButtonsConfig::omp(),
+            ..classic_cfg()
+        };
+        f(&mut cfg);
+        MapperState::new(&cfg, &Detected::default(), Arc::new(AtomicBool::new(true)))
+    }
+
+    fn ms(t: Instant, n: u64) -> Instant {
+        t + std::time::Duration::from_millis(n)
+    }
+
+    #[test]
+    fn every_omp_default_resolves_and_macros_parse() {
+        let b = ButtonsConfig::omp();
+        for value in [
+            &b.cross,
+            &b.circle,
+            &b.triangle,
+            &b.square,
+            &b.share,
+            &b.options,
+            &b.l1,
+            &b.r1,
+            &b.l2,
+            &b.r2,
+            &b.l3,
+            &b.l3_long,
+            &b.r3,
+            &b.r3_long,
+            &b.touchpad,
+            &b.touchpad_long,
+            &b.dpad_up,
+            &b.dpad_down,
+            &b.dpad_left,
+            &b.dpad_right,
+            &b.ps,
+        ] {
+            assert!(resolve_grammar(value).is_some(), "{value:?}");
+            if let Some(body) = value.strip_prefix("macro:") {
+                assert!(parse_macro(body).is_ok(), "{value:?}");
+            }
+        }
+        assert_eq!(
+            parse_macro(r#""a \"q\" \\ b""#),
+            Ok(vec![MacroStep::Text(r#"a "q" \ b"#.into())])
+        );
+        assert_eq!(
+            parse_macro("+contextmenu -menu +apps -compose"),
+            Ok(vec![
+                MacroStep::Down(Key::Compose),
+                MacroStep::Up(Key::Compose),
+                MacroStep::Down(Key::Compose),
+                MacroStep::Up(Key::Compose),
+            ])
+        );
+    }
+
+    #[test]
+    fn bad_macro_tokens_are_rejected_by_name() {
+        assert_eq!(parse_macro("+enter +ctrl+a"), Err("+ctrl+a".into()));
+        assert_eq!(parse_macro("~5001"), Err("~5001".into()));
+        assert_eq!(parse_macro("+nosuchkey"), Err("+nosuchkey".into()));
+        assert_eq!(parse_macro("enter"), Err("enter".into()));
+        assert_eq!(parse_macro(r#""open"#), Err(r#""open"#.into()));
+        assert_eq!(parse_macro(r#""a\n""#), Err(r#""a\n""#.into()));
+        assert!(parse_macro("   ").is_err());
+        assert!(resolve_grammar("macro:+enter ~x").is_none());
+    }
+
+    #[test]
+    fn options_and_l3_long_macro_plans_are_exact() {
+        use MacroStep::*;
+        let b = ButtonsConfig::omp();
+        assert_eq!(
+            parse_macro(b.options.strip_prefix("macro:").unwrap()).unwrap(),
+            vec![
+                Down(Key::Super),
+                WaitMs(5),
+                Down(Key::Alt),
+                WaitMs(5),
+                Down(Key::Enter),
+                WaitMs(11),
+                Up(Key::Super),
+                WaitMs(5),
+                Up(Key::Alt),
+                WaitMs(5),
+                Up(Key::Enter),
+                WaitMs(5),
+                Text("cd projects".into()),
+                Down(Key::Enter),
+                WaitMs(5),
+                Up(Key::Enter),
+                WaitMs(5),
+                Text("omp".into()),
+                Down(Key::Enter),
+                WaitMs(5),
+                Up(Key::Enter),
+            ]
+        );
+        assert_eq!(
+            parse_macro(b.l3_long.strip_prefix("macro:").unwrap()).unwrap(),
+            vec![
+                Down(Key::Super),
+                WaitMs(5),
+                Down(Key::Char('a')),
+                WaitMs(5),
+                Up(Key::Super),
+                WaitMs(5),
+                Up(Key::Char('a')),
+                WaitMs(17),
+                Down(Key::Super),
+                WaitMs(5),
+                Down(Key::Char('c')),
+                WaitMs(5),
+                Up(Key::Super),
+                WaitMs(5),
+                Up(Key::Char('c')),
+            ]
+        );
+        assert!(!Action::Macro(vec![WaitMs(1)]).try_merge(&Action::Macro(vec![WaitMs(1)])));
+    }
+
+    #[test]
+    fn workspace_grammar_and_wrapping() {
+        use WorkspaceDirection::*;
+        assert_eq!(
+            parse_workspace("next"),
+            Some(Action::Workspace {
+                dir: Next,
+                min: 1,
+                max: 5
+            })
+        );
+        assert_eq!(
+            parse_workspace("prev:2-4"),
+            Some(Action::Workspace {
+                dir: Previous,
+                min: 2,
+                max: 4
+            })
+        );
+        for bad in ["up", "next:5-1", "next:0-3", "next:1", "next:a-b"] {
+            assert_eq!(parse_workspace(bad), None, "{bad}");
+        }
+        assert_eq!(next_workspace(1, Next, 1, 5), 2);
+        assert_eq!(next_workspace(5, Next, 1, 5), 1);
+        assert_eq!(next_workspace(1, Previous, 1, 5), 5);
+        assert_eq!(next_workspace(3, Previous, 1, 5), 2);
+        assert_eq!(next_workspace(9, Next, 1, 5), 1);
+        assert_eq!(next_workspace(9, Previous, 1, 5), 5);
+        assert_eq!(next_workspace(-99, Next, 1, 5), 1);
+    }
+
+    #[test]
+    fn long_press_tap_fires_base_on_release_and_hold_fires_long_once() {
+        let mut mapper = omp_mapper(|c| {
+            c.buttons.cross = "enter".into();
+            c.buttons.cross_long = "escape".into();
+        });
+        let held = input_with(|i| i.buttons.cross = true);
+        let up = UnifiedInput::default();
+        let t = Instant::now();
+        assert!(mapper.update_at(&held, t).is_empty());
+        assert!(mapper.needs_tick(&held));
+        assert!(mapper.update_at(&held, ms(t, 749)).is_empty());
+        assert_eq!(
+            mapper.update_at(&up, ms(t, 749)),
+            vec![Action::KeyCombo(vec![Key::Enter])]
+        );
+        assert!(!mapper.needs_tick(&up));
+
+        let t = ms(t, 1_000);
+        assert!(mapper.update_at(&held, t).is_empty());
+        assert_eq!(
+            mapper.update_at(&held, ms(t, 750)),
+            vec![Action::KeyCombo(vec![Key::Escape])]
+        );
+        assert!(
+            !mapper.needs_tick(&held),
+            "decided long press needs no tick"
+        );
+        assert!(mapper.update_at(&held, ms(t, 2_000)).is_empty());
+        assert!(mapper.update_at(&up, ms(t, 2_001)).is_empty());
+
+        let t = ms(t, 3_000);
+        assert!(mapper.update_at(&held, t).is_empty());
+        assert!(
+            mapper.force_release_holds().is_empty(),
+            "forced release is not a tap"
+        );
+    }
+
+    #[test]
+    fn long_on_hold_base_is_ignored() {
+        let mut mapper = omp_mapper(|c| {
+            c.buttons.cross = "hold:shift".into();
+            c.buttons.cross_long = "escape".into();
+        });
+        assert_eq!(
+            mapper.update(&input_with(|i| i.buttons.cross = true)),
+            vec![Action::KeyDown(vec![Key::Shift])]
+        );
+    }
+
+    #[test]
+    fn omp_touchpad_tap_clicks_on_release_and_long_opens_context_menu() {
+        let mut mapper = omp_mapper(|_| {});
+        let click = input_with(|i| i.buttons.touchpad = true);
+        let up = UnifiedInput::default();
+        let t = Instant::now();
+        assert!(mapper.update_at(&click, t).is_empty());
+        assert_eq!(
+            mapper.update_at(&up, ms(t, 100)),
+            vec![
+                Action::MouseButton {
+                    button: MouseButton::Left,
+                    pressed: true
+                },
+                Action::MouseButton {
+                    button: MouseButton::Left,
+                    pressed: false
+                },
+            ]
+        );
+        let t = ms(t, 1_000);
+        assert!(mapper.update_at(&click, t).is_empty());
+        assert_eq!(
+            mapper.update_at(&click, ms(t, 750)),
+            vec![Action::Macro(vec![
+                MacroStep::Down(Key::Compose),
+                MacroStep::WaitMs(5),
+                MacroStep::Up(Key::Compose),
+            ])]
+        );
+        assert!(mapper.update_at(&up, ms(t, 900)).is_empty());
+    }
+
+    fn touch_at(x: u16) -> UnifiedInput {
+        input_with(|i| {
+            i.touchpad[0] = TouchPoint {
+                active: true,
+                x,
+                y: 300,
+            };
+        })
+    }
+
+    fn moved_x(actions: &[Action]) -> i32 {
+        actions
+            .iter()
+            .map(|a| match a {
+                Action::MouseMove { dx, .. } => *dx,
+                _ => 0,
+            })
+            .sum()
+    }
+
+    #[test]
+    fn touch_gain_curve_is_precise_slow_and_fast_for_flicks() {
+        assert!((MapperState::touch_gain(1.0, 0.0) - 0.35).abs() < 1e-9);
+        assert!((MapperState::touch_gain(1.0, 300.0) - 0.35).abs() < 1e-9);
+        assert!((MapperState::touch_gain(1.0, 4_000.0) - 1.6).abs() < 1e-9);
+        assert!((MapperState::touch_gain(2.0, 10_000.0) - 3.2).abs() < 1e-9);
+        let mid = MapperState::touch_gain(1.0, 2_150.0);
+        assert!((mid - 0.975).abs() < 1e-9, "{mid}");
+    }
+
+    #[test]
+    fn accelerated_touch_accumulates_subpixels_and_first_frame_is_still() {
+        let mut mapper = omp_mapper(|c| {
+            c.touchpad.sensitivity = 1.0;
+            c.touchpad.acceleration = true;
+        });
+        mapper.clear_touchpad_maps();
+        let t = Instant::now();
+        assert_eq!(
+            moved_x(&mapper.update_at(&touch_at(500), t)),
+            0,
+            "first frame"
+        );
+        // 1 unit / 10 ms = 100 units/s → gain 0.35; 21 frames = 7.35 px → 7 whole px.
+        let mut total = 0;
+        for n in 1..=21u16 {
+            total += moved_x(&mapper.update_at(&touch_at(500 + n), ms(t, 10 * u64::from(n))));
+        }
+        assert_eq!(total, 7);
+
+        // A fast flick (100 units / 10 ms = 10 000 units/s) gains 1.6 px/unit.
+        let mut mapper = omp_mapper(|c| {
+            c.touchpad.sensitivity = 1.0;
+            c.touchpad.acceleration = true;
+        });
+        mapper.clear_touchpad_maps();
+        let _ = mapper.update_at(&touch_at(100), t);
+        assert_eq!(moved_x(&mapper.update_at(&touch_at(200), ms(t, 10))), 160);
+    }
+
+    #[test]
+    fn unaccelerated_touch_is_exact_legacy_linear_scale() {
+        let mut mapper = classic_mapper();
+        mapper.clear_touchpad_maps();
+        let t = Instant::now();
+        let _ = mapper.update_at(&touch_at(500), t);
+        assert_eq!(moved_x(&mapper.update_at(&touch_at(503), ms(t, 1))), 30);
+    }
+
+    #[test]
+    fn linux_p2_and_unset_profiles_are_classic() {
+        let mut mapper = omp_mapper(|c| c.profiles = 3);
+        mapper.set_profile(2);
+        let _ = mapper.update(&UnifiedInput::default());
+        assert_eq!(
+            mapper.update(&input_with(|i| i.buttons.cross = true)),
+            vec![Action::KeyCombo(vec![Key::Enter])]
+        );
+    }
+
     fn cfg_with(field: &str, value: &str) -> crate::config::Config {
-        let mut cfg = crate::config::Config::default();
+        let mut cfg = classic_cfg();
         match field {
             "cross" => cfg.buttons.cross = value.into(),
             "circle" => cfg.buttons.circle = value.into(),
@@ -2228,7 +2906,7 @@ mod tests {
 
     #[test]
     fn default_l2_and_dpad_are_exact_legacy_mappings() {
-        let mut mapper = MapperState::default();
+        let mut mapper = classic_mapper();
         assert_eq!(
             mapper.update(&input_with(|i| i.buttons.l2 = true)),
             vec![Action::KeyDown(vec![Key::Ctrl, Key::Super])]
@@ -2251,7 +2929,7 @@ mod tests {
             vec![Action::KeyCombo(vec![Key::Left])]
         );
 
-        let cfg = crate::config::Config::default();
+        let cfg = classic_cfg();
         assert_eq!(cfg.buttons.l2, "hold:ctrl+super");
         assert_eq!(cfg.buttons.ps, "profile:next");
         assert_eq!(cfg.buttons.dpad_up, "repeat:up");
@@ -2391,7 +3069,7 @@ mod tests {
 
     #[test]
     fn needs_tick_tracks_sticks_repeat_and_gyro_only() {
-        let mut mapper = MapperState::default();
+        let mut mapper = classic_mapper();
         assert!(!mapper.needs_tick(&UnifiedInput::default()));
         mapper.update(&input_with(|i| i.right_stick = (200, 128)));
         assert!(mapper.needs_tick(&input_with(|i| i.right_stick = (200, 128))));
@@ -2409,7 +3087,7 @@ mod tests {
         let _ = mapper.update(&UnifiedInput::default());
         assert!(!mapper.needs_tick(&UnifiedInput::default()));
 
-        let mut cfg = crate::config::Config::default();
+        let mut cfg = classic_cfg();
         cfg.gyro.enabled = true;
         let mut mapper =
             MapperState::new(&cfg, &Detected::default(), Arc::new(AtomicBool::new(true)));
@@ -2423,7 +3101,7 @@ mod tests {
 
     #[test]
     fn touchpad_handoff_starts_fresh_without_jump() {
-        let mut mapper = MapperState::default();
+        let mut mapper = classic_mapper();
         mapper.clear_touchpad_maps();
         let touch = |slot0: Option<(u16, u16)>, slot1: Option<(u16, u16)>| {
             input_with(|i| {
@@ -2473,7 +3151,7 @@ mod tests {
 
     #[test]
     fn touchpad_click_suppresses_press_frame_and_two_after() {
-        let mut mapper = MapperState::default();
+        let mut mapper = classic_mapper();
         mapper.clear_touchpad_maps();
         let frame = |x: u16, click: bool| {
             input_with(|i| {
@@ -2499,7 +3177,7 @@ mod tests {
 
     #[test]
     fn touchpad_toggle_starts_a_fresh_gesture_without_jump() {
-        let mut mapper = MapperState::default();
+        let mut mapper = classic_mapper();
         mapper.clear_touchpad_maps();
         let first = input_with(|i| {
             i.touchpad[0] = TouchPoint {
@@ -2530,7 +3208,7 @@ mod tests {
 
     #[test]
     fn gyro_dead_zone_and_real_time_integration() {
-        let mut cfg = crate::config::Config::default();
+        let mut cfg = classic_cfg();
         cfg.gyro.enabled = true;
         cfg.gyro.sensitivity = 10.0;
         cfg.gyro.dead_zone = 2.0;
@@ -2560,7 +3238,7 @@ mod tests {
 
     #[test]
     fn gyro_activation_button_and_inversion() {
-        let mut cfg = crate::config::Config::default();
+        let mut cfg = classic_cfg();
         cfg.gyro.enabled = true;
         cfg.gyro.activate = "r1".into();
         cfg.gyro.invert_x = true;
@@ -2586,7 +3264,7 @@ mod tests {
 
     #[test]
     fn force_release_covers_keyboard_mouse_and_repeat_state() {
-        let mut cfg = crate::config::Config::default();
+        let mut cfg = classic_cfg();
         cfg.buttons.circle = "hold:mouse:right".into();
         cfg.buttons.cross = "repeat:tab".into();
         let mut mapper =

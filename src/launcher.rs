@@ -338,7 +338,7 @@ mod tests {
 
     #[test]
     fn only_l3_default_maps_to_godspeed_launcher() {
-        let b = ButtonsConfig::default();
+        let b = ButtonsConfig::classic();
         assert_eq!(b.l3, "launcher:godspeed");
         let others = [
             &b.l1,
@@ -360,9 +360,32 @@ mod tests {
         );
     }
 
+    fn classic_mapper() -> MapperState {
+        let mut cfg = Config::default();
+        cfg.buttons = ButtonsConfig::classic();
+        mapper_from(&cfg)
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_default_p1_is_omp_map() {
+        let cfg = Config::default();
+        let omp = ButtonsConfig::omp();
+        assert_eq!(cfg.buttons.cross, omp.cross);
+        assert_eq!(cfg.buttons.options, omp.options);
+        assert_eq!(cfg.buttons.l1, "workspace:prev:1-5");
+        assert_eq!(cfg.buttons.l3_long, omp.l3_long);
+        assert_eq!(
+            cfg.buttons.touchpad_long,
+            "macro:+contextmenu ~5 -contextmenu"
+        );
+        assert_eq!(cfg.profiles, 2);
+        assert_eq!(cfg.profile_1.as_ref().unwrap().l1, "previous-window");
+    }
+
     #[test]
     fn default_l1_still_maps_to_tmux_prev_window() {
-        let mut mapper = MapperState::default();
+        let mut mapper = classic_mapper();
         let mut i = UnifiedInput::default();
         i.buttons.l1 = true;
         let actions = mapper.update(&i);
@@ -377,7 +400,7 @@ mod tests {
 
     #[test]
     fn default_cross_still_maps_to_enter() {
-        let mut mapper = MapperState::default();
+        let mut mapper = classic_mapper();
         let mut i = UnifiedInput::default();
         i.buttons.cross = true;
         let actions = mapper.update(&i);
@@ -391,7 +414,7 @@ mod tests {
 
     #[test]
     fn default_r3_still_maps_to_ctrl_u() {
-        let mut mapper = MapperState::default();
+        let mut mapper = classic_mapper();
         let mut i = UnifiedInput::default();
         i.buttons.r3 = true;
         let actions = mapper.update(&i);

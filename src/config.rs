@@ -1,6 +1,6 @@
 /// TOML configuration with sensible defaults.
 /// No config file is required to run — defaults work out of the box.
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::HashMap;
 
 /// Top-level configuration.
@@ -9,6 +9,8 @@ use std::collections::HashMap;
 pub struct Config {
     /// Number of active slots (1–5). `[buttons]` is P1; `[profile_1]` is P2.
     pub profiles: u8,
+    /// Delay before a configured `<button>_long` action fires while held.
+    pub long_press_ms: u64,
     /// Optional per-slot RGB overrides, indexed by profile (0 = P1).
     pub profile_lightbar: Vec<[u8; 3]>,
     pub lightbar: ColorConfig,
@@ -17,14 +19,15 @@ pub struct Config {
     pub touchpad: TouchpadConfig,
     /// Profile P1 button map (active at startup).
     pub buttons: ButtonsConfig,
-    /// Optional maps for P2–P5. Missing → ship [`ButtonsConfig::default`].
-    #[serde(default)]
+    /// Optional classic-map P2. Linux seeds this explicitly; any present
+    /// profile table fills missing fields from the classic map, not P1.
+    #[serde(deserialize_with = "deserialize_classic_profile")]
     pub profile_1: Option<ButtonsConfig>,
-    #[serde(default)]
+    #[serde(deserialize_with = "deserialize_classic_profile")]
     pub profile_2: Option<ButtonsConfig>,
-    #[serde(default)]
+    #[serde(deserialize_with = "deserialize_classic_profile")]
     pub profile_3: Option<ButtonsConfig>,
-    #[serde(default)]
+    #[serde(deserialize_with = "deserialize_classic_profile")]
     pub profile_4: Option<ButtonsConfig>,
     pub rumble: RumbleConfig,
     pub gyro: GyroConfig,
@@ -198,17 +201,20 @@ impl Default for ScrollConfig {
     }
 }
 
-/// Button → action mapping.
+/// Button → action mapping. Every base button has a `<button>_long` value.
+/// A non-empty long value defers a short press's action until release; hold /
+/// repeat bases ignore their long value with a warning.
 ///
 /// Each value is resolved at startup, in priority order:
 ///   1. Empty string → unmapped
 ///   2. Tmux action name → prefix + detected key
 ///   3. Claude Code action name → detected key sequence
 ///   4. `launcher:<name>` → configured text (+Enter)
-///   5. `text:`, `line:`, `hold:`, `repeat:`, `seq:`, `exec:`, `sh:`, `hypr:`,
-///      `tmux:`, `mouse:`, `rumble:`, `profile:`, `mic:toggle`
+///   5. `text:`, `line:`, `hold:`, `repeat:`, `seq:`, `macro:`, `workspace:`,
+///      `exec:`, `sh:`, `hypr:`, `tmux:`, `mouse:`, `rumble:`, `profile:`,
+///      `mic:toggle`
 ///   6. Direct combo or whitespace-separated chord sequence
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(default)]
 pub struct ButtonsConfig {
     pub l2: String,
@@ -232,10 +238,33 @@ pub struct ButtonsConfig {
     pub dpad_down: String,
     pub dpad_left: String,
     pub dpad_right: String,
+    pub l2_long: String,
+    pub l1_long: String,
+    pub ps_long: String,
+    pub mute_long: String,
+    pub l2_full_long: String,
+    pub r2_full_long: String,
+    pub r1_long: String,
+    pub r2_long: String,
+    pub square_long: String,
+    pub share_long: String,
+    pub options_long: String,
+    pub touchpad_long: String,
+    pub cross_long: String,
+    pub circle_long: String,
+    pub triangle_long: String,
+    pub l3_long: String,
+    pub r3_long: String,
+    pub dpad_up_long: String,
+    pub dpad_down_long: String,
+    pub dpad_left_long: String,
+    pub dpad_right_long: String,
 }
 
-impl Default for ButtonsConfig {
-    fn default() -> Self {
+impl ButtonsConfig {
+    /// The v3.2.0 map, independent of the build target. Also used for profile
+    /// fallback and Linux P2, so Linux defaults cannot change existing maps.
+    pub fn classic() -> Self {
         Self {
             l2: "hold:ctrl+super".into(),
             ps: "profile:next".into(),
@@ -250,20 +279,90 @@ impl Default for ButtonsConfig {
             r1: "next-window".into(),
             r2: "kill-window".into(),
             square: "new-window".into(),
-            share: "".into(),   // unmapped
-            options: "".into(), // unmapped
-            // Physical touchpad press → new tmux window with cwd = home.
-            // Prefer a matching bind in tmux (`new-window -c ~`); falls back
-            // to the default `c` key (prefix then C).
+            share: String::new(),
+            options: String::new(),
             touchpad: "new-window -c ~".into(),
             cross: "enter".into(),
             circle: "escape".into(),
             triangle: "tab".into(),
-            // L3 → type "| godspeed", 16 ms, Enter↓, 10 ms, Enter↑
             l3: "launcher:godspeed".into(),
             r3: "ctrl+u".into(),
+            l2_long: String::new(),
+            l1_long: String::new(),
+            ps_long: String::new(),
+            mute_long: String::new(),
+            l2_full_long: String::new(),
+            r2_full_long: String::new(),
+            r1_long: String::new(),
+            r2_long: String::new(),
+            square_long: String::new(),
+            share_long: String::new(),
+            options_long: String::new(),
+            touchpad_long: String::new(),
+            cross_long: String::new(),
+            circle_long: String::new(),
+            triangle_long: String::new(),
+            l3_long: String::new(),
+            r3_long: String::new(),
+            dpad_up_long: String::new(),
+            dpad_down_long: String::new(),
+            dpad_left_long: String::new(),
+            dpad_right_long: String::new(),
         }
     }
+
+    #[cfg(any(target_os = "linux", test))]
+    /// The ship Omarchy profile. Pure so its grammar can be tested on any OS.
+    pub fn omp() -> Self {
+        Self {
+            cross: "macro:+enter ~15 -enter".into(),
+            circle: "macro:+escape ~15 -escape".into(),
+            triangle: r#"macro:"/switch" +enter ~15 -enter"#.into(),
+            square: r#"macro:"/restart" +enter ~15 -enter"#.into(),
+            share: r#"macro:"/export" +enter ~15 -enter"#.into(),
+            options: r#"macro:+super ~5 +alt ~5 +enter ~11 -super ~5 -alt ~5 -enter ~5 "cd projects" +enter ~5 -enter ~5 "omp" +enter ~5 -enter"#.into(),
+            l1: "workspace:prev:1-5".into(),
+            r1: "workspace:next:1-5".into(),
+            l2: "super+alt+space".into(),
+            r2: "super+space".into(),
+            l3: "macro:+alt ~5 +a ~17 -alt ~5 -a".into(),
+            l3_long: "macro:+super ~5 +a ~5 -super ~5 -a ~17 +super ~5 +c ~5 -super ~5 -c".into(),
+            r3: "macro:+shift ~5 +alt ~17 -shift ~5 -alt".into(),
+            r3_long: "macro:+super ~5 +v ~5 -super ~5 -v ~17 +enter ~5 -enter".into(),
+            touchpad: "mouse:left".into(),
+            touchpad_long: "macro:+contextmenu ~5 -contextmenu".into(),
+            ..Self::classic()
+        }
+    }
+}
+
+impl Default for ButtonsConfig {
+    fn default() -> Self {
+        #[cfg(target_os = "linux")]
+        return Self::omp();
+        #[cfg(not(target_os = "linux"))]
+        Self::classic()
+    }
+}
+
+fn deserialize_classic_profile<'de, D>(deserializer: D) -> Result<Option<ButtonsConfig>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    use serde::de::Error;
+
+    let Some(overlay) = Option::<toml::Value>::deserialize(deserializer)? else {
+        return Ok(None);
+    };
+    let toml::Value::Table(overlay) = overlay else {
+        return Err(D::Error::custom("profile must be a table"));
+    };
+    let mut classic = toml::Value::try_from(ButtonsConfig::classic()).map_err(D::Error::custom)?;
+    classic
+        .as_table_mut()
+        .expect("ButtonsConfig serializes as a table")
+        .extend(overlay);
+    classic.try_into().map(Some).map_err(D::Error::custom)
 }
 
 /// Tmux detection configuration.
@@ -322,8 +421,10 @@ impl Default for StickMouseConfig {
 pub struct TouchpadConfig {
     /// Enable touchpad cursor control. Set false to use only stick / button maps.
     pub enabled: bool,
-    /// Cursor speed multiplier on raw pad deltas. Default 10.0 (very fast).
+    /// Base gain on raw pad deltas. Windows default 10.0; Linux default 1.0.
     pub sensitivity: f32,
+    /// Speed-dependent pointer gain and sub-pixel accumulation.
+    pub acceleration: bool,
 }
 
 /// Profile-switch controller feedback.
@@ -369,12 +470,19 @@ impl Default for GyroConfig {
     }
 }
 
-impl Default for TouchpadConfig {
-    fn default() -> Self {
+impl TouchpadConfig {
+    fn for_linux(linux: bool) -> Self {
         Self {
             enabled: true,
-            sensitivity: 10.0,
+            sensitivity: if linux { 1.0 } else { 10.0 },
+            acceleration: linux,
         }
+    }
+}
+
+impl Default for TouchpadConfig {
+    fn default() -> Self {
+        Self::for_linux(cfg!(target_os = "linux"))
     }
 }
 
@@ -392,7 +500,7 @@ impl Config {
         .into_iter()
         .take(self.profiles.clamp(1, 5) as usize)
         .flatten()
-        .any(|buttons| !buttons.mute.trim().is_empty())
+        .any(|buttons| !buttons.mute.trim().is_empty() || !buttons.mute_long.trim().is_empty())
     }
 }
 
@@ -407,14 +515,15 @@ impl Default for Config {
             },
         );
         Self {
-            profiles: 4,
+            profiles: if cfg!(target_os = "linux") { 2 } else { 4 },
+            long_press_ms: 750,
             profile_lightbar: Vec::new(),
             lightbar: ColorConfig::default(),
             scroll: ScrollConfig::default(),
             stick_mouse: StickMouseConfig::default(),
             touchpad: TouchpadConfig::default(),
             buttons: ButtonsConfig::default(),
-            profile_1: None,
+            profile_1: cfg!(target_os = "linux").then(ButtonsConfig::classic),
             profile_2: None,
             profile_3: None,
             profile_4: None,
@@ -501,20 +610,7 @@ mod tests {
         assert_eq!(config.lightbar.r, 255);
         assert_eq!(config.lightbar.g, 140);
         assert_eq!(config.tmux.prefix, "Ctrl+B");
-        assert_eq!(config.buttons.cross, "enter");
-        assert_eq!(config.buttons.circle, "escape");
-        assert_eq!(config.buttons.square, "new-window");
-        assert_eq!(config.buttons.touchpad, "new-window -c ~");
-        assert_eq!(config.profiles, 4);
-        assert_eq!(config.buttons.l2, "hold:ctrl+super");
-        assert_eq!(config.buttons.ps, "profile:next");
-        assert_eq!(config.buttons.dpad_up, "repeat:up");
-        assert_eq!(config.buttons.dpad_down, "repeat:down");
-        assert_eq!(config.buttons.dpad_left, "repeat:left");
-        assert_eq!(config.buttons.dpad_right, "repeat:right");
-        assert_eq!(config.buttons.mute, "");
-        assert_eq!(config.buttons.l2_full, "");
-        assert_eq!(config.buttons.r2_full, "");
+        assert_eq!(config.long_press_ms, 750);
         assert!(!GyroConfig::default().enabled);
         let gs = config
             .launchers
@@ -522,6 +618,64 @@ mod tests {
             .expect("godspeed launcher must exist");
         assert_eq!(gs.text, "| godspeed");
         assert!(gs.enter, "godspeed built-in must submit Enter");
+        #[cfg(target_os = "linux")]
+        {
+            assert_eq!(config.profiles, 2);
+            assert_eq!(config.buttons.cross, "macro:+enter ~15 -enter");
+            assert_eq!(config.profile_1.as_ref().unwrap().cross, "enter");
+            assert_eq!(config.touchpad.sensitivity, 1.0);
+            assert!(config.touchpad.acceleration);
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            assert_eq!(config.profiles, 4);
+            assert_eq!(config.buttons.cross, "enter");
+            assert!(config.profile_1.is_none());
+        }
+    }
+
+    /// The classic map and Windows touchpad defaults are the exact v3.2.0
+    /// values; on Windows these are what `Default` returns.
+    #[test]
+    fn classic_map_and_windows_touchpad_are_v320() {
+        let b = ButtonsConfig::classic();
+        assert_eq!(b.cross, "enter");
+        assert_eq!(b.circle, "escape");
+        assert_eq!(b.triangle, "tab");
+        assert_eq!(b.square, "new-window");
+        assert_eq!(b.touchpad, "new-window -c ~");
+        assert_eq!(b.l1, "previous-window");
+        assert_eq!(b.r1, "next-window");
+        assert_eq!(b.r2, "kill-window");
+        assert_eq!(b.l3, "launcher:godspeed");
+        assert_eq!(b.r3, "ctrl+u");
+        assert_eq!(b.l2, "hold:ctrl+super");
+        assert_eq!(b.ps, "profile:next");
+        assert_eq!(b.dpad_up, "repeat:up");
+        assert_eq!(b.dpad_down, "repeat:down");
+        assert_eq!(b.dpad_left, "repeat:left");
+        assert_eq!(b.dpad_right, "repeat:right");
+        assert_eq!(b.share, "");
+        assert_eq!(b.options, "");
+        assert_eq!(b.mute, "");
+        assert_eq!(b.l2_full, "");
+        assert_eq!(b.r2_full, "");
+        assert!(b.l3_long.is_empty() && b.touchpad_long.is_empty());
+        let t = TouchpadConfig::for_linux(false);
+        assert_eq!(t.sensitivity, 10.0);
+        assert!(!t.acceleration);
+        #[cfg(not(target_os = "linux"))]
+        assert_eq!(ButtonsConfig::default().cross, "enter");
+    }
+
+    #[test]
+    fn present_profile_table_fills_missing_keys_from_classic() {
+        let config: Config = toml::from_str("[profile_1]\ncross = \"tab\"\n").unwrap();
+        let p2 = config.profile_1.unwrap();
+        assert_eq!(p2.cross, "tab");
+        assert_eq!(p2.l1, "previous-window");
+        assert_eq!(p2.l3_long, "");
+        assert!(config.profile_2.is_none());
     }
 
     #[test]
@@ -570,13 +724,17 @@ mod tests {
     fn unknown_config_keys_remain_ignored() {
         let config: Config =
             toml::from_str("future_option = 1\n[buttons]\nfuture_button = \"enter\"\n").unwrap();
-        assert_eq!(config.profiles, 4);
-        assert_eq!(config.buttons.l2, "hold:ctrl+super");
+        assert_eq!(config.profiles, Config::default().profiles);
+        assert_eq!(config.buttons.l2, ButtonsConfig::default().l2);
     }
 
     #[test]
     fn mute_mapped_scans_only_active_profiles() {
-        let mut config = Config::default();
+        let mut config = Config {
+            profiles: 4,
+            profile_1: None,
+            ..Config::default()
+        };
         assert!(!config.mute_mapped());
         config.profiles = 5;
         config.profile_4 = Some(ButtonsConfig {
@@ -615,7 +773,7 @@ mod tests {
         assert_eq!(config.buttons.share, "chat:cycleMode");
         // Other fields should be defaults
         assert_eq!(config.scroll.dead_zone, 20);
-        assert_eq!(config.buttons.l1, "previous-window");
+        assert_eq!(config.buttons.l1, ButtonsConfig::default().l1);
         assert!(config.touchpad.enabled);
         assert!(!config.codex_micro.enabled);
         assert_eq!(config.codex_micro.source_policy, "recent");
