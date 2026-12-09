@@ -1,6 +1,7 @@
 [Unit]
-Description=DS4CC - DualSense/DS4 shortcut mapper daemon
+Description=omegaG (ds4cc) DualSense shortcut mapper
 Documentation=https://github.com/VeigaPunk/DS4CC
+PartOf=graphical-session.target
 After=graphical-session.target
 
 [Service]
@@ -10,4 +11,4 @@ Restart=on-failure
 RestartSec=2
 
 [Install]
-WantedBy=default.target
+WantedBy=graphical-session.target

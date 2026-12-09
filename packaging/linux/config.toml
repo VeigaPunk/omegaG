@@ -1,0 +1,105 @@
+# omegaG (ds4cc) configuration — ~/.config/ds4cc/config.toml
+#
+# Every setting is optional: this file ships fully commented out, so the
+# built-in defaults apply until you uncomment a line. After editing, pick
+# "Reload config" from the tray menu.
+#
+# ── Mapping grammar ─────────────────────────────────────────────────────
+# Each button key takes one string. Resolution order:
+#
+#   ""                          unmapped (button does nothing)
+#   "next-window"               tmux action → prefix + detected key
+#   "chat:cycleMode"            Claude Code action → detected chord(s)
+#   "launcher:<name>"           text from [launchers.<name>] (+ Enter)
+#   "text:<literal>"            type literal text
+#   "line:<literal>"            type literal text, then Enter
+#   "hold:<combo>"              keys down on press, up on release
+#   "repeat:<combo>"            fire on press, auto-repeat while held
+#   "seq:<combo> <combo> …"     chord sequence (10 ms gap)
+#   "exec:<argv…>"              spawn a program, no shell
+#   "sh:<command>"              run through `sh -c`
+#   "hypr:<dispatcher args>"    `hyprctl dispatch <args>`
+#   "tmux:<args>"               `tmux <args>`
+#   "mouse:left|right|middle"   click (`hold:mouse:left` = drag)
+#   "rumble:<left>,<right>,<ms>" rumble pulse, motors 0–255
+#   "profile:next|prev|1..5"    switch profile
+#   "mic:toggle"                toggle the system microphone
+#   "<combo>"                   one chord: "ctrl+shift+b", "C-b", "&", "vk:0x5B"
+#   "<combo> <combo> …"         chord sequence when every token parses
+#
+# ── Profiles ────────────────────────────────────────────────────────────
+# PS cycles profiles (player LEDs show the active one).
+# [buttons] is P1; [profile_1] .. [profile_4] are P2 .. P5.
+# A profile table that is absent uses the built-in defaults.
+#
+# Top-level keys (keep them above the first [table]):
+# profiles = 4                  # 1..5
+# profile_lightbar = [          # lightbar RGB per profile, P1 first;
+#   [255, 140, 0],              # profiles without an entry use [lightbar]
+#   [0, 120, 255],
+# ]
+
+# [buttons]
+# cross      = "enter"
+# circle     = "escape"
+# square     = "new-window"
+# triangle   = "tab"
+# l1         = "previous-window"
+# r1         = "next-window"
+# l2         = "hold:ctrl+super"
+# r2         = "kill-window"
+# l2_full    = ""               # L2 pressed past 250/255
+# r2_full    = ""               # R2 pressed past 250/255
+# l3         = "launcher:godspeed"
+# r3         = "ctrl+u"
+# share      = ""
+# options    = ""
+# ps         = "profile:next"
+# touchpad   = "new-window -c ~"   # physical pad click
+# mute       = ""
+# dpad_up    = "repeat:up"
+# dpad_down  = "repeat:down"
+# dpad_left  = "repeat:left"
+# dpad_right = "repeat:right"
+
+# [profile_1]                   # P2 — same keys as [buttons]
+# cross = "hypr:workspace 1"
+# ps    = "profile:next"
+
+# [launchers.godspeed]
+# text  = "| godspeed"
+# enter = true
+
+# [lightbar]                    # default lightbar colour
+# r = 255
+# g = 140
+# b = 0
+
+# [gyro]                        # motion-sensor cursor (tray: "Gyro cursor")
+# enabled     = false
+# sensitivity = 12.0
+# dead_zone   = 1.5
+# activate    = ""
+# invert_x    = false
+# invert_y    = false
+
+# [stick_mouse]                 # left stick = precise cursor
+# enabled     = true
+# sensitivity = 7.0
+# dead_zone   = 6
+
+# [touchpad]                    # touchpad = fast cursor
+# enabled     = true
+# sensitivity = 10.0
+
+# [scroll]                      # right stick = scroll
+# dead_zone   = 20
+# sensitivity = 1.0
+# horizontal  = true
+
+# [tmux]
+# auto_detect = true
+# prefix      = "Ctrl+B"
+
+# [voice]                       # adds "Open voice app" to the tray menu
+# app_command = ""
