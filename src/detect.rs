@@ -6,14 +6,16 @@
 ///
 /// Linux: the same four sections are fetched natively — `tmux show-options
 /// -g prefix` and `tmux list-keys -T prefix` via `native_run` (no shell),
-/// ~/.tmux.conf and ~/.claude/keybindings.json read directly from $HOME.
+/// the tmux config (`~/.tmux.conf`, else `~/.config/tmux/tmux.conf`) and
+/// ~/.claude/keybindings.json read directly from $HOME. Windows/WSL keeps
+/// probing `~/.tmux.conf` only.
 ///
 /// Each section is parsed by a pure function (shared with the Windows path)
 /// so all parsing is unit-testable without WSL or tmux.
 ///
 /// Everything is best-effort: missing tmux, missing Claude Code, or missing
 /// WSL simply yields empty sections and the mapper falls back to defaults.
-use crate::mapper::{VKey, parse_key_combo};
+use crate::keys::{self, Key};
 use crate::tmux_detect::{self, TmuxDetected};
 #[cfg(windows)]
 use crate::wsl::run_wsl;
@@ -31,14 +33,14 @@ mod native_run;
 pub struct Detected {
     /// Tmux prefix + action→key bindings (None if tmux unavailable).
     pub tmux: Option<TmuxDetected>,
-    /// Claude Code CLI action → key sequence (e.g. "chat:externalEditor" → [[Ctrl,G]]).
+    /// Claude Code CLI action → key sequence (e.g. "chat:externalEditor" → [[Ctrl,'g']]).
     /// Multi-chord bindings like "ctrl+x ctrl+k" become sequences of combos.
-    pub claude: HashMap<String, Vec<Vec<VKey>>>,
+    pub claude: HashMap<String, Vec<Vec<Key>>>,
 }
 
 impl Detected {
     /// Look up a Claude Code action binding (e.g. "chat:cycleMode").
-    pub fn claude_binding(&self, action: &str) -> Option<&Vec<Vec<VKey>>> {
+    pub fn claude_binding(&self, action: &str) -> Option<&Vec<Vec<Key>>> {
         self.claude.get(action)
     }
 }
@@ -93,7 +95,8 @@ pub fn detect() -> Detected {
 /// Windows "no WSL" path (empty sections → mapper defaults):
 ///   1. `tmux show-options -g prefix`  — running server's prefix
 ///   2. `tmux list-keys -T prefix`     — running server's prefix table
-///   3. `~/.tmux.conf`                 — fallback when no server / no tmux
+///   3. `~/.tmux.conf`, else `~/.config/tmux/tmux.conf` (XDG)
+///                                      — fallback when no server / no tmux
 ///   4. `~/.claude/keybindings.json`   — Claude Code bindings
 ///
 /// Each probe is independent and best-effort: no tmux binary, no tmux
@@ -129,10 +132,10 @@ fn detect_native(home: &std::path::Path, tmux_bin: &str) -> Detected {
         tmux_bin,
         "list-keys",
     );
-    let conf_out = read_home_file(home, ".tmux.conf");
+    let conf_out = read_tmux_conf(home);
     let claude_json = read_home_file(home, ".claude/keybindings.json");
 
-    // Pure parsers shared with the Windows path (tmux_detect.rs untouched).
+    // Pure parsers shared with the Windows path (both consume keys::Key).
     let tmux = tmux_detect::parse(&prefix_out, &keys_out, &conf_out);
     let claude = parse_claude_keybindings(&claude_json);
 
@@ -152,7 +155,7 @@ fn probe(result: std::io::Result<String>, tmux_bin: &str, what: &str) -> String 
     match result {
         Ok(out) => out,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            log::info!("tmux binary '{tmux_bin}' not found — detection falls back to ~/.tmux.conf");
+            log::info!("tmux binary '{tmux_bin}' not found — detection falls back to the tmux config file");
             String::new()
         }
         Err(e) => {
@@ -177,6 +180,18 @@ fn read_home_file(home: &std::path::Path, rel: &str) -> String {
     }
 }
 
+/// Read the tmux config: `~/.tmux.conf` when present, else tmux's XDG
+/// location `~/.config/tmux/tmux.conf` (tmux ≥ 3.1's default path).
+/// Missing/unreadable → `""`.
+#[cfg(target_os = "linux")]
+fn read_tmux_conf(home: &std::path::Path) -> String {
+    if home.join(".tmux.conf").is_file() {
+        read_home_file(home, ".tmux.conf")
+    } else {
+        read_home_file(home, ".config/tmux/tmux.conf")
+    }
+}
+
 // ── Claude Code keybindings.json ─────────────────────────────────────
 
 /// Parse ~/.claude/keybindings.json into an action → key-sequence map.
@@ -184,7 +199,7 @@ fn read_home_file(home: &std::path::Path, rel: &str) -> String {
 /// Schema: `{ "bindings": [ { "context": "...", "bindings": { "<keys>": "<action>" } } ] }`
 /// Key strings are space-separated chords of `mod+...+key` (e.g. "ctrl+x ctrl+k").
 /// The first binding seen for an action wins (Global context comes first).
-fn parse_claude_keybindings(json: &str) -> HashMap<String, Vec<Vec<VKey>>> {
+fn parse_claude_keybindings(json: &str) -> HashMap<String, Vec<Vec<Key>>> {
     let mut actions = HashMap::new();
     let json = json.trim();
     if json.is_empty() {
@@ -221,16 +236,19 @@ fn parse_claude_keybindings(json: &str) -> HashMap<String, Vec<Vec<VKey>>> {
 }
 
 /// Parse a Claude Code key string ("ctrl+shift+b", "meta+t", "ctrl+x ctrl+k")
-/// into a sequence of VKey combos. In terminal context "meta"/"cmd" mean Alt.
-fn parse_claude_keys(s: &str) -> Option<Vec<Vec<VKey>>> {
+/// into a sequence of key combos. In terminal context "meta"/"cmd" mean Alt.
+fn parse_claude_keys(s: &str) -> Option<Vec<Vec<Key>>> {
     // meta/cmd are the terminal Alt key, not the Windows key — remap before
-    // parse_key_combo (whose "meta" resolves to VKey::Win for desktop combos).
+    // keys::parse_combo (whose "meta" resolves to Key::Super for desktop combos).
     let normalized = s
         .to_ascii_lowercase()
         .replace("meta+", "alt+")
         .replace("cmd+", "alt+");
 
-    normalized.split_whitespace().map(parse_key_combo).collect()
+    normalized
+        .split_whitespace()
+        .map(keys::parse_combo)
+        .collect()
 }
 
 // ── Tests ────────────────────────────────────────────────────────────
@@ -258,7 +276,7 @@ mod tests {
     #[test]
     fn parses_simple_combo() {
         let map = parse_claude_keybindings(SAMPLE);
-        assert_eq!(map["app:toggleTodos"], vec![vec![VKey::Control, VKey::T]]);
+        assert_eq!(map["app:toggleTodos"], vec![vec![Key::Ctrl, Key::Char('t')]]);
     }
 
     #[test]
@@ -266,14 +284,14 @@ mod tests {
         let map = parse_claude_keybindings(SAMPLE);
         assert_eq!(
             map["app:openArtifact"],
-            vec![vec![VKey::Control, VKey::RightBracket]]
+            vec![vec![Key::Ctrl, Key::Char(']')]]
         );
     }
 
     #[test]
     fn meta_means_alt() {
         let map = parse_claude_keybindings(SAMPLE);
-        assert_eq!(map["chat:thinkingToggle"], vec![vec![VKey::Alt, VKey::T]]);
+        assert_eq!(map["chat:thinkingToggle"], vec![vec![Key::Alt, Key::Char('t')]]);
     }
 
     #[test]
@@ -281,7 +299,7 @@ mod tests {
         let map = parse_claude_keybindings(SAMPLE);
         assert_eq!(
             map["chat:killAgents"],
-            vec![vec![VKey::Control, VKey::X], vec![VKey::Control, VKey::K]]
+            vec![vec![Key::Ctrl, Key::Char('x')], vec![Key::Ctrl, Key::Char('k')]]
         );
     }
 
@@ -368,11 +386,11 @@ esac
         let d = detect_native(&fx.home, fx.tmux_str());
 
         let tmux = d.tmux.expect("tmux must be detected from fake server");
-        assert_eq!(tmux.prefix, Some(vec![VKey::Control, VKey::A]));
-        assert_eq!(tmux.key_for_action("previous-window"), Some(&vec![VKey::P]));
+        assert_eq!(tmux.prefix, Some(vec![Key::Ctrl, Key::Char('a')]));
+        assert_eq!(tmux.key_for_action("previous-window"), Some(&vec![Key::Char('p')]));
         assert_eq!(
             tmux.key_for_action("split-window -h"),
-            Some(&vec![VKey::Shift, VKey::Backslash])
+            Some(&vec![Key::Shift, Key::Char('\\')])
         );
     }
 
@@ -386,12 +404,46 @@ esac
         let d = detect_native(&fx.home, fx.tmux_str());
 
         let tmux = d.tmux.expect("tmux.conf fallback must still detect");
-        assert_eq!(tmux.prefix, Some(vec![VKey::Control, VKey::F]));
+        assert_eq!(tmux.prefix, Some(vec![Key::Ctrl, Key::Char('f')]));
         assert_eq!(
             tmux.key_for_action("split-window -h"),
-            Some(&vec![VKey::Shift, VKey::Backslash])
+            Some(&vec![Key::Shift, Key::Char('\\')])
         );
-        assert_eq!(tmux.key_for_action("next-window"), Some(&vec![VKey::N]));
+        assert_eq!(tmux.key_for_action("next-window"), Some(&vec![Key::Char('n')]));
+    }
+
+    #[test]
+    fn falls_back_to_xdg_tmux_conf_when_legacy_absent() {
+        let fx = Fixture::new(FAKE_TMUX_NO_SERVER);
+        fx.write_home(
+            ".config/tmux/tmux.conf",
+            "set -g prefix C-g\nbind y next-window\n",
+        );
+
+        // Pure reader: the XDG path is used when ~/.tmux.conf does not exist.
+        assert_eq!(
+            read_tmux_conf(&fx.home),
+            "set -g prefix C-g\nbind y next-window\n"
+        );
+
+        let d = detect_native(&fx.home, fx.tmux_str());
+        let tmux = d.tmux.expect("XDG tmux.conf fallback must detect");
+        assert_eq!(tmux.prefix, Some(vec![Key::Ctrl, Key::Char('g')]));
+        assert_eq!(tmux.key_for_action("next-window"), Some(&vec![Key::Char('y')]));
+    }
+
+    #[test]
+    fn legacy_tmux_conf_wins_over_xdg() {
+        let fx = Fixture::new(FAKE_TMUX_NO_SERVER);
+        fx.write_home(".tmux.conf", "set -g prefix C-a\n");
+        fx.write_home(".config/tmux/tmux.conf", "set -g prefix C-z\n");
+
+        assert_eq!(read_tmux_conf(&fx.home), "set -g prefix C-a\n");
+        let d = detect_native(&fx.home, fx.tmux_str());
+        assert_eq!(
+            d.tmux.expect("legacy tmux.conf must detect").prefix,
+            Some(vec![Key::Ctrl, Key::Char('a')])
+        );
     }
 
     #[test]
@@ -409,7 +461,7 @@ esac
         assert!(d.tmux.is_none(), "no tmux binary must yield tmux: None");
         assert_eq!(
             d.claude_binding("app:toggleTodos"),
-            Some(&vec![vec![VKey::Control, VKey::T]])
+            Some(&vec![vec![Key::Ctrl, Key::Char('t')]])
         );
     }
 

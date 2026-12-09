@@ -1,24 +1,26 @@
 /// Parse tmux configuration from probe output (see `detect.rs` for the probe).
 ///
 /// Consumes the text of `tmux show-options -g prefix`, `tmux list-keys -T prefix`,
-/// and `~/.tmux.conf` (fallback when the server isn't running), and parses tmux
-/// key notation (C-a, M-n, etc.) into VKey combos. Pure functions — no I/O.
-use crate::mapper::VKey;
+/// and the tmux config (`~/.tmux.conf`, else `~/.config/tmux/tmux.conf` — the
+/// fallback when the server isn't running), and parses tmux key notation
+/// (C-a, M-n, C-Space, F1, ...) into [`keys::Key`] combos. Pure functions —
+/// no I/O.
+use crate::keys::{self, Key};
 use std::collections::HashMap;
 
 /// Auto-detected tmux configuration.
 #[derive(Debug, Clone)]
 pub struct TmuxDetected {
-    /// Detected prefix as VKey combo (e.g., [Control, A]).
-    pub prefix: Option<Vec<VKey>>,
-    /// Map of tmux command → VKey combo for the key bound to that command.
-    /// e.g., "previous-window" → [P], "kill-window" → [Shift, D7]
-    actions: HashMap<String, Vec<VKey>>,
+    /// Detected prefix as a key combo (e.g., `[Ctrl, 'a']`).
+    pub prefix: Option<Vec<Key>>,
+    /// Map of tmux command → key combo for the key bound to that command.
+    /// e.g., "previous-window" → `['p']`, "kill-window" → `[Shift, '7']`
+    actions: HashMap<String, Vec<Key>>,
 }
 
 impl TmuxDetected {
     /// Look up the key combo bound to a given tmux action/command.
-    pub fn key_for_action(&self, action: &str) -> Option<&Vec<VKey>> {
+    pub fn key_for_action(&self, action: &str) -> Option<&Vec<Key>> {
         self.actions.get(action)
     }
 }
@@ -46,7 +48,7 @@ pub fn parse(prefix_out: &str, keys_out: &str, conf_out: &str) -> Option<TmuxDet
 
 // ── Prefix detection ─────────────────────────────────────────────────
 
-fn parse_prefix(prefix_out: &str, conf_out: &str) -> Option<Vec<VKey>> {
+fn parse_prefix(prefix_out: &str, conf_out: &str) -> Option<Vec<Key>> {
     // Prefer the running tmux server's answer. Format: "prefix C-a\n"
     for line in prefix_out.lines() {
         if let Some(key_str) = line.strip_prefix("prefix ") {
@@ -87,7 +89,7 @@ fn parse_prefix(prefix_out: &str, conf_out: &str) -> Option<Vec<VKey>> {
 
 // ── Binding table detection ──────────────────────────────────────────
 
-fn parse_bindings(keys_out: &str, conf_out: &str) -> HashMap<String, Vec<VKey>> {
+fn parse_bindings(keys_out: &str, conf_out: &str) -> HashMap<String, Vec<Key>> {
     let mut actions = HashMap::new();
 
     // Prefer the running tmux server's binding table
@@ -114,7 +116,7 @@ fn parse_bindings(keys_out: &str, conf_out: &str) -> HashMap<String, Vec<VKey>> 
     actions
 }
 
-fn insert_binding(actions: &mut HashMap<String, Vec<VKey>>, command: String, vkeys: Vec<VKey>) {
+fn insert_binding(actions: &mut HashMap<String, Vec<Key>>, command: String, vkeys: Vec<Key>) {
     if command.is_empty() {
         return;
     }
@@ -132,7 +134,7 @@ fn insert_binding(actions: &mut HashMap<String, Vec<VKey>>, command: String, vke
 
 /// Parse a tmux.conf bind/bind-key line.
 /// Format: `bind [-r] <key> <command> [args...]` or `bind-key [-r] <key> <command> [args...]`
-fn parse_conf_bind(line: &str) -> Option<(Vec<VKey>, String)> {
+fn parse_conf_bind(line: &str) -> Option<(Vec<Key>, String)> {
     let tokens: Vec<&str> = line.split_whitespace().collect();
     if tokens.is_empty() {
         return None;
@@ -175,7 +177,7 @@ fn parse_conf_bind(line: &str) -> Option<(Vec<VKey>, String)> {
 
 /// Parse a single `tmux list-keys -T prefix` line.
 /// Returns (key_vkeys, extracted_command).
-fn parse_binding_line(line: &str) -> Option<(Vec<VKey>, String)> {
+fn parse_binding_line(line: &str) -> Option<(Vec<Key>, String)> {
     // Format: "bind-key [-r] -T prefix <key> <command> [args...]"
     let parts: Vec<&str> = line.split_whitespace().collect();
 
@@ -266,132 +268,17 @@ fn extract_command(tokens: &[&str]) -> String {
 
 // ── Tmux key notation parser ─────────────────────────────────────────
 
-/// Parse tmux key notation into VKey combo.
+/// Parse tmux key notation into a key combo.
 ///
-/// Handles:
+/// Delegates to the shared [`keys::parse_combo`] grammar — the single source
+/// of truth for config combos and detected tmux binds — which accepts:
 /// - Modifier prefixes: `C-a` (Ctrl+A), `M-n` (Alt+N), `S-Left` (Shift+Left)
+/// - Named keys after a modifier: `C-Space`, `C-Enter`, `C-Tab`, `C-F1`
 /// - Escaped symbols: `\;`, `\#`, `\{`, etc.
-/// - Named keys: `Space`, `Enter`, `Up`, `Down`, etc.
+/// - Named keys: `Space`, `Enter`, `Up`, `Down`, `F1`…`F24`, etc.
 /// - Single characters: `p`, `n`, `c`, `&`, `[`, etc.
-pub fn parse_tmux_key(s: &str) -> Option<Vec<VKey>> {
-    // Handle tmux escape prefix
-    let s = s.strip_prefix('\\').unwrap_or(s);
-
-    // Handle modifier prefixes
-    if let Some(rest) = s.strip_prefix("C-") {
-        let key = single_char_to_vkey(rest)?;
-        return Some(vec![VKey::Control, key]);
-    }
-    if let Some(rest) = s.strip_prefix("M-C-") {
-        let key = single_char_to_vkey(rest)?;
-        return Some(vec![VKey::Alt, VKey::Control, key]);
-    }
-    if let Some(rest) = s.strip_prefix("M-") {
-        // Could be M-Up, M-Down, etc.
-        if let Some(named) = named_key_to_vkey(rest) {
-            return Some(vec![VKey::Alt, named]);
-        }
-        let key = single_char_to_vkey(rest)?;
-        return Some(vec![VKey::Alt, key]);
-    }
-    if let Some(rest) = s.strip_prefix("S-") {
-        if let Some(named) = named_key_to_vkey(rest) {
-            return Some(vec![VKey::Shift, named]);
-        }
-        let key = single_char_to_vkey(rest)?;
-        return Some(vec![VKey::Shift, key]);
-    }
-
-    // Handle named keys
-    if let Some(named) = named_key_to_vkey(s) {
-        return Some(vec![named]);
-    }
-
-    // Single character → VKey combo (may include Shift for symbols)
-    if s.len() == 1 {
-        return symbol_to_vkeys(s.chars().next().unwrap());
-    }
-
-    None
-}
-
-/// Convert a single lowercase letter to VKey.
-fn single_char_to_vkey(s: &str) -> Option<VKey> {
-    if s.len() == 1 {
-        let c = s.chars().next().unwrap();
-        match c.to_ascii_lowercase() {
-            'a'..='z' => VKey::from_name(&c.to_ascii_lowercase().to_string()),
-            '0'..='9' => VKey::from_name(&c.to_string()),
-            _ => None,
-        }
-    } else {
-        None
-    }
-}
-
-/// Convert a tmux named key to VKey.
-fn named_key_to_vkey(s: &str) -> Option<VKey> {
-    match s {
-        "Space" => Some(VKey::Space),
-        "Enter" => Some(VKey::Return),
-        "Escape" => Some(VKey::Escape),
-        "Tab" => Some(VKey::Tab),
-        "Up" => Some(VKey::Up),
-        "Down" => Some(VKey::Down),
-        "Left" => Some(VKey::Left),
-        "Right" => Some(VKey::Right),
-        _ => None,
-    }
-}
-
-/// Convert a single character (including symbols) to VKey combo.
-/// Symbols that require Shift return [Shift, BaseKey].
-fn symbol_to_vkeys(c: char) -> Option<Vec<VKey>> {
-    match c {
-        'a'..='z' => Some(vec![VKey::from_name(&c.to_string())?]),
-        'A'..='Z' => Some(vec![
-            VKey::Shift,
-            VKey::from_name(&c.to_ascii_lowercase().to_string())?,
-        ]),
-        '0'..='9' => Some(vec![VKey::from_name(&c.to_string())?]),
-        // Shifted digit symbols (US layout)
-        '!' => Some(vec![VKey::Shift, VKey::D1]),
-        '@' => Some(vec![VKey::Shift, VKey::D2]),
-        '#' => Some(vec![VKey::Shift, VKey::D3]),
-        '$' => Some(vec![VKey::Shift, VKey::D4]),
-        '%' => Some(vec![VKey::Shift, VKey::D5]),
-        '^' => Some(vec![VKey::Shift, VKey::D6]),
-        '&' => Some(vec![VKey::Shift, VKey::D7]),
-        '*' => Some(vec![VKey::Shift, VKey::D8]),
-        '(' => Some(vec![VKey::Shift, VKey::D9]),
-        ')' => Some(vec![VKey::Shift, VKey::D0]),
-        // Punctuation (unshifted)
-        '[' => Some(vec![VKey::LeftBracket]),
-        ']' => Some(vec![VKey::RightBracket]),
-        '\\' => Some(vec![VKey::Backslash]),
-        ';' => Some(vec![VKey::Semicolon]),
-        '\'' => Some(vec![VKey::Quote]),
-        ',' => Some(vec![VKey::Comma]),
-        '.' => Some(vec![VKey::Period]),
-        '/' => Some(vec![VKey::Slash]),
-        '-' => Some(vec![VKey::Minus]),
-        '=' => Some(vec![VKey::Equals]),
-        '`' => Some(vec![VKey::Backtick]),
-        ' ' => Some(vec![VKey::Space]),
-        // Punctuation (shifted)
-        '{' => Some(vec![VKey::Shift, VKey::LeftBracket]),
-        '}' => Some(vec![VKey::Shift, VKey::RightBracket]),
-        '|' => Some(vec![VKey::Shift, VKey::Backslash]),
-        ':' => Some(vec![VKey::Shift, VKey::Semicolon]),
-        '"' => Some(vec![VKey::Shift, VKey::Quote]),
-        '<' => Some(vec![VKey::Shift, VKey::Comma]),
-        '>' => Some(vec![VKey::Shift, VKey::Period]),
-        '?' => Some(vec![VKey::Shift, VKey::Slash]),
-        '_' => Some(vec![VKey::Shift, VKey::Minus]),
-        '+' => Some(vec![VKey::Shift, VKey::Equals]),
-        '~' => Some(vec![VKey::Shift, VKey::Backtick]),
-        _ => None,
-    }
+pub fn parse_tmux_key(s: &str) -> Option<Vec<Key>> {
+    keys::parse_combo(s)
 }
 
 // ── Tests ────────────────────────────────────────────────────────────
@@ -403,68 +290,118 @@ mod tests {
     #[test]
     fn parse_ctrl_a() {
         let keys = parse_tmux_key("C-a").unwrap();
-        assert_eq!(keys, vec![VKey::Control, VKey::A]);
+        assert_eq!(keys, vec![Key::Ctrl, Key::Char('a')]);
     }
 
     #[test]
     fn parse_ctrl_b() {
         let keys = parse_tmux_key("C-b").unwrap();
-        assert_eq!(keys, vec![VKey::Control, VKey::B]);
+        assert_eq!(keys, vec![Key::Ctrl, Key::Char('b')]);
     }
 
     #[test]
     fn parse_alt_n() {
         let keys = parse_tmux_key("M-n").unwrap();
-        assert_eq!(keys, vec![VKey::Alt, VKey::N]);
+        assert_eq!(keys, vec![Key::Alt, Key::Char('n')]);
     }
 
     #[test]
     fn parse_plain_letter() {
-        assert_eq!(parse_tmux_key("p").unwrap(), vec![VKey::P]);
-        assert_eq!(parse_tmux_key("n").unwrap(), vec![VKey::N]);
-        assert_eq!(parse_tmux_key("c").unwrap(), vec![VKey::C]);
+        assert_eq!(parse_tmux_key("p").unwrap(), vec![Key::Char('p')]);
+        assert_eq!(parse_tmux_key("n").unwrap(), vec![Key::Char('n')]);
+        assert_eq!(parse_tmux_key("c").unwrap(), vec![Key::Char('c')]);
     }
 
     #[test]
     fn parse_uppercase_letter() {
         let keys = parse_tmux_key("D").unwrap();
-        assert_eq!(keys, vec![VKey::Shift, VKey::D]);
+        assert_eq!(keys, vec![Key::Shift, Key::Char('d')]);
     }
 
     #[test]
     fn parse_ampersand() {
         let keys = parse_tmux_key("&").unwrap();
-        assert_eq!(keys, vec![VKey::Shift, VKey::D7]);
+        assert_eq!(keys, vec![Key::Shift, Key::Char('7')]);
     }
 
     #[test]
     fn parse_left_bracket() {
         let keys = parse_tmux_key("[").unwrap();
-        assert_eq!(keys, vec![VKey::LeftBracket]);
+        assert_eq!(keys, vec![Key::Char('[')]);
     }
 
     #[test]
     fn parse_escaped_semicolon() {
         let keys = parse_tmux_key("\\;").unwrap();
-        assert_eq!(keys, vec![VKey::Semicolon]);
+        assert_eq!(keys, vec![Key::Char(';')]);
     }
 
     #[test]
     fn parse_named_key_space() {
         let keys = parse_tmux_key("Space").unwrap();
-        assert_eq!(keys, vec![VKey::Space]);
+        assert_eq!(keys, vec![Key::Space]);
     }
 
     #[test]
     fn parse_pipe() {
         let keys = parse_tmux_key("|").unwrap();
-        assert_eq!(keys, vec![VKey::Shift, VKey::Backslash]);
+        assert_eq!(keys, vec![Key::Shift, Key::Char('\\')]);
     }
 
     #[test]
     fn parse_minus() {
         let keys = parse_tmux_key("-").unwrap();
-        assert_eq!(keys, vec![VKey::Minus]);
+        assert_eq!(keys, vec![Key::Char('-')]);
+    }
+
+    #[test]
+    fn parse_ctrl_named_keys() {
+        assert_eq!(
+            parse_tmux_key("C-Space").unwrap(),
+            vec![Key::Ctrl, Key::Space]
+        );
+        assert_eq!(
+            parse_tmux_key("C-Enter").unwrap(),
+            vec![Key::Ctrl, Key::Enter]
+        );
+        assert_eq!(parse_tmux_key("C-Tab").unwrap(), vec![Key::Ctrl, Key::Tab]);
+        assert_eq!(parse_tmux_key("C-F1").unwrap(), vec![Key::Ctrl, Key::F(1)]);
+    }
+
+    #[test]
+    fn parse_alt_space() {
+        assert_eq!(
+            parse_tmux_key("M-Space").unwrap(),
+            vec![Key::Alt, Key::Space]
+        );
+    }
+
+    #[test]
+    fn parse_function_keys() {
+        assert_eq!(parse_tmux_key("F1").unwrap(), vec![Key::F(1)]);
+        assert_eq!(parse_tmux_key("F12").unwrap(), vec![Key::F(12)]);
+        assert_eq!(parse_tmux_key("F24").unwrap(), vec![Key::F(24)]);
+        assert_eq!(
+            parse_tmux_key("S-F1").unwrap(),
+            vec![Key::Shift, Key::F(1)]
+        );
+        assert_eq!(parse_tmux_key("F25"), None);
+    }
+
+    #[test]
+    fn parse_delegates_to_shared_grammar() {
+        // tmux_detect must not grow a second key table: every accepted form
+        // equals keys::parse_combo's result.
+        for form in [
+            "C-a", "M-n", "M-C-a", "M-Up", "S-Left", "M-S-7", "Space", "Enter", "F5", "C-Space",
+            "\\;", "&", "|", "p",
+        ] {
+            assert_eq!(
+                parse_tmux_key(form),
+                keys::parse_combo(form),
+                "tmux form {form:?}"
+            );
+        }
     }
 
     #[test]
@@ -515,7 +452,7 @@ mod tests {
     fn binding_line_simple() {
         let line = "bind-key    -T prefix p       previous-window";
         let (keys, cmd) = parse_binding_line(line).unwrap();
-        assert_eq!(keys, vec![VKey::P]);
+        assert_eq!(keys, vec![Key::Char('p')]);
         assert_eq!(cmd, "previous-window");
     }
 
@@ -523,7 +460,7 @@ mod tests {
     fn binding_line_with_repeat_flag() {
         let line = "bind-key -r -T prefix Up      select-pane -U";
         let (keys, cmd) = parse_binding_line(line).unwrap();
-        assert_eq!(keys, vec![VKey::Up]);
+        assert_eq!(keys, vec![Key::Up]);
         assert_eq!(cmd, "select-pane -U");
     }
 
@@ -532,7 +469,7 @@ mod tests {
         let line =
             "bind-key    -T prefix &       confirm-before -p \"kill-window #W? (y/n)\" kill-window";
         let (keys, cmd) = parse_binding_line(line).unwrap();
-        assert_eq!(keys, vec![VKey::Shift, VKey::D7]);
+        assert_eq!(keys, vec![Key::Shift, Key::Char('7')]);
         assert_eq!(cmd, "kill-window");
     }
 
@@ -540,7 +477,7 @@ mod tests {
     fn binding_line_custom_split() {
         let line = "bind-key    -T prefix |       split-window -h";
         let (keys, cmd) = parse_binding_line(line).unwrap();
-        assert_eq!(keys, vec![VKey::Shift, VKey::Backslash]);
+        assert_eq!(keys, vec![Key::Shift, Key::Char('\\')]);
         assert_eq!(cmd, "split-window -h");
     }
 
@@ -548,7 +485,7 @@ mod tests {
     fn conf_bind_simple() {
         let line = "bind | split-window -h";
         let (keys, cmd) = parse_conf_bind(line).unwrap();
-        assert_eq!(keys, vec![VKey::Shift, VKey::Backslash]);
+        assert_eq!(keys, vec![Key::Shift, Key::Char('\\')]);
         assert_eq!(cmd, "split-window -h");
     }
 
@@ -556,7 +493,7 @@ mod tests {
     fn conf_bind_with_flag() {
         let line = "bind -r n next-window";
         let (keys, cmd) = parse_conf_bind(line).unwrap();
-        assert_eq!(keys, vec![VKey::N]);
+        assert_eq!(keys, vec![Key::Char('n')]);
         assert_eq!(cmd, "next-window");
     }
 
@@ -564,7 +501,7 @@ mod tests {
     fn conf_bind_key_form() {
         let line = "bind-key r source-file ~/.tmux.conf";
         let (keys, cmd) = parse_conf_bind(line).unwrap();
-        assert_eq!(keys, vec![VKey::R]);
+        assert_eq!(keys, vec![Key::Char('r')]);
         assert_eq!(cmd, "source-file");
     }
 
