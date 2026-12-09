@@ -28,14 +28,14 @@ mod controller;
 #[path = "../src/crc32.rs"]
 mod crc32;
 #[allow(dead_code)]
+#[path = "../src/platform/linux/device.rs"]
+mod device;
+#[allow(dead_code)]
 #[path = "../src/input.rs"]
 mod input;
 #[allow(dead_code)]
 #[path = "../src/output.rs"]
 mod output;
-#[allow(dead_code)]
-#[path = "../src/platform/linux/device.rs"]
-mod device;
 
 use controller::{ConnectionType, ControllerType};
 use device::{FrameAssembler, NodeKind};
@@ -150,8 +150,8 @@ fn virtual_dualsense_round_trip_over_evdev() {
     }
 
     use evdev::{
-        AbsInfo, AbsoluteAxisCode, AttributeSet, BusType, EventType, InputEvent, InputId,
-        KeyCode, UinputAbsSetup,
+        AbsInfo, AbsoluteAxisCode, AttributeSet, BusType, EventType, InputEvent, InputId, KeyCode,
+        UinputAbsSetup,
     };
 
     // Buttons a DualSense exposes as a Linux gamepad (subset is fine here:
@@ -231,7 +231,9 @@ fn virtual_dualsense_round_trip_over_evdev() {
     let mut decoded = None;
     for _ in 0..100 {
         for ev in reader.fetch_events().expect("read back events") {
-            if let Some(frame) = fa.apply(NodeKind::Gamepad, ev.event_type().0, ev.code(), ev.value()) {
+            if let Some(frame) =
+                fa.apply(NodeKind::Gamepad, ev.event_type().0, ev.code(), ev.value())
+            {
                 decoded = Some(frame);
             }
         }

@@ -96,9 +96,7 @@ impl ActionQueue {
                 .pop_front();
             match next {
                 Some(action) => {
-                    if let Err(e) =
-                        tokio::task::spawn_blocking(move || execute(&action)).await
-                    {
+                    if let Err(e) = tokio::task::spawn_blocking(move || execute(&action)).await {
                         log::warn!("action worker: execution task failed to join: {e}");
                     }
                 }
@@ -166,7 +164,11 @@ mod integration {
 
         impl Mapper {
             /// `MapperState::new(&cfg, &detected, Arc<AtomicBool>)`.
-            pub fn new(cfg: &Config, detected: &Detected, mouse_stick_active: Arc<AtomicBool>) -> Self {
+            pub fn new(
+                cfg: &Config,
+                detected: &Detected,
+                mouse_stick_active: Arc<AtomicBool>,
+            ) -> Self {
                 Self {
                     state: MapperState::new(cfg, detected, Arc::clone(&mouse_stick_active)),
                     lightbar: [cfg.lightbar.r, cfg.lightbar.g, cfg.lightbar.b],
@@ -345,9 +347,11 @@ fn parse_cli() -> CliFlags {
 }
 
 fn init_logger(verbose: bool) {
-    env_logger::Builder::from_env(
-        env_logger::Env::default().default_filter_or(if verbose { "debug" } else { "info" }),
-    )
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or(if verbose {
+        "debug"
+    } else {
+        "info"
+    }))
     .format(|buf, record| {
         use std::io::Write;
         let ts = buf.timestamp_millis();
@@ -904,7 +908,9 @@ mod linux_daemon {
     use crate::controller::ConnectionType;
     use crate::input::UnifiedInput;
     use crate::output::OwnedOutput;
-    use crate::platform::linux::device::{self, Controller, Hotplug, HotplugMonitor, Session, SessionOptions};
+    use crate::platform::linux::device::{
+        self, Controller, Hotplug, HotplugMonitor, Session, SessionOptions,
+    };
     use crate::status::{ControlCmd, ControllerStatus, Status, Transport};
     use std::io;
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
@@ -1034,7 +1040,10 @@ mod linux_daemon {
             integration::injector_ok()
         };
 
-        let rt = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
+        let rt = match tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+        {
             Ok(rt) => rt,
             Err(e) => {
                 log::error!("Cannot start the async runtime: {e}");
@@ -1068,7 +1077,9 @@ mod linux_daemon {
             let signals = match signals.and_then(AsyncFd::new) {
                 Ok(fd) => Some(Signals(fd)),
                 Err(e) => {
-                    log::warn!("SIGTERM/SIGINT handling unavailable ({e}); holds may stick on kill");
+                    log::warn!(
+                        "SIGTERM/SIGINT handling unavailable ({e}); holds may stick on kill"
+                    );
                     None
                 }
             };
@@ -1365,7 +1376,8 @@ mod linux_daemon {
                 }
             };
             let profile = self.mapper.profile();
-            self.mapper = integration::Mapper::new(&cfg, &detected, Arc::clone(&self.mouse_stick_active));
+            self.mapper =
+                integration::Mapper::new(&cfg, &detected, Arc::clone(&self.mouse_stick_active));
             if profile != 0 && profile < self.mapper.profile_count() {
                 self.mapper.set_profile(profile);
             }
@@ -1431,8 +1443,20 @@ mod tests {
         }
         enqueue_coalescing(&mut q, Action::KeyDown(Vec::new()));
         enqueue_coalescing(&mut q, Action::MouseMove { dx: 3, dy: 0 });
-        enqueue_coalescing(&mut q, Action::Scroll { horizontal: 0, vertical: 120 });
-        enqueue_coalescing(&mut q, Action::Scroll { horizontal: 5, vertical: 120 });
+        enqueue_coalescing(
+            &mut q,
+            Action::Scroll {
+                horizontal: 0,
+                vertical: 120,
+            },
+        );
+        enqueue_coalescing(
+            &mut q,
+            Action::Scroll {
+                horizontal: 5,
+                vertical: 120,
+            },
+        );
         enqueue_coalescing(&mut q, Action::KeyUp(Vec::new()));
         let got: Vec<String> = q.iter().map(|a| format!("{a:?}")).collect();
         assert_eq!(

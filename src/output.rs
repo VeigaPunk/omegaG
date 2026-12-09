@@ -170,6 +170,7 @@ fn build_ds4_bt(state: &OutputState) -> Vec<u8> {
 /// Reports built from this set carry **only** the lightbar and player-LED
 /// valid flags, so they never stop kernel `FF_RUMBLE`, reset adaptive
 /// triggers another client configured, or fight the kernel's mute LED.
+#[cfg(target_os = "linux")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OwnedOutput {
     pub lightbar: [u8; 3],
@@ -178,9 +179,12 @@ pub struct OwnedOutput {
 }
 
 /// DualSense `valid_flag1` bits (kernel `hid-playstation.c`).
+#[cfg(target_os = "linux")]
 const DS_FLAG1_LIGHTBAR: u8 = 0x04;
+#[cfg(target_os = "linux")]
 const DS_FLAG1_PLAYER_LEDS: u8 = 0x10;
 /// DS4 `valid_flag0` lightbar bit (kernel `DS4_OUTPUT_VALID_FLAG0_LED`).
+#[cfg(target_os = "linux")]
 const DS4_FLAG0_LED: u8 = 0x02;
 
 /// Build an output report that sets only [`OwnedOutput`].
@@ -190,6 +194,7 @@ const DS4_FLAG0_LED: u8 = 0x02;
 /// driver instead writes `[1] = seq << 4`, `[2] = 0x10`, common block at
 /// `[3]` (DP §4 "BT output framing: conflicting evidence"); both are
 /// reported to work and neither has been verified on BT hardware here.
+#[cfg(target_os = "linux")]
 pub fn build_owned_report(ct: ControllerType, conn: ConnectionType, out: &OwnedOutput) -> Vec<u8> {
     let [r, g, b] = out.lightbar;
     match (ct, conn) {
@@ -242,11 +247,13 @@ pub fn build_owned_report(ct: ControllerType, conn: ConnectionType, out: &OwnedO
 
 /// Change-only output policy: remembers the last state the controller
 /// accepted so identical states are never rewritten.
+#[cfg(target_os = "linux")]
 #[derive(Debug, Default)]
 pub struct OutputTracker {
     last: Option<OwnedOutput>,
 }
 
+#[cfg(target_os = "linux")]
 impl OutputTracker {
     /// True when `desired` differs from what was last written successfully.
     pub fn needs_write(&self, desired: &OwnedOutput) -> bool {
@@ -260,7 +267,7 @@ impl OutputTracker {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod owned_tests {
     use super::*;
 
@@ -286,7 +293,11 @@ mod owned_tests {
 
     #[test]
     fn dualsense_bt_sets_only_lightbar_and_player_flags_with_crc() {
-        let r = build_owned_report(ControllerType::DualSenseEdge, ConnectionType::Bluetooth, &OUT);
+        let r = build_owned_report(
+            ControllerType::DualSenseEdge,
+            ConnectionType::Bluetooth,
+            &OUT,
+        );
         assert_eq!(r.len(), 78);
         assert_eq!((r[0], r[1], r[2], r[3]), (0x31, 0x02, 0x00, 0x14));
         assert_eq!(r[40], 0x00);

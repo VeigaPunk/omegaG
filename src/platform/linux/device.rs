@@ -396,7 +396,13 @@ impl FrameAssembler {
 
     /// Apply one event from `node`. Returns the new frame when a
     /// `SYN_REPORT` changed the committed state.
-    pub fn apply(&mut self, node: NodeKind, ty: u16, code: u16, value: i32) -> Option<UnifiedInput> {
+    pub fn apply(
+        &mut self,
+        node: NodeKind,
+        ty: u16,
+        code: u16,
+        value: i32,
+    ) -> Option<UnifiedInput> {
         if ty == EV_SYN {
             return if code == SYN_REPORT {
                 self.commit(node)
@@ -806,7 +812,10 @@ impl Session {
             return None;
         }
         let Some(path) = &self.motion_path else {
-            log::warn!("{}: no motion-sensor node; gyro unavailable", self.controller.hid_id);
+            log::warn!(
+                "{}: no motion-sensor node; gyro unavailable",
+                self.controller.hid_id
+            );
             return None;
         };
         let opened = evdev::Device::open(path).and_then(|dev| {
@@ -832,7 +841,8 @@ impl Session {
         if !self.output.needs_write(&desired) {
             return;
         }
-        let report = output::build_owned_report(self.controller.kind, self.controller.conn, &desired);
+        let report =
+            output::build_owned_report(self.controller.kind, self.controller.conn, &desired);
         let file = Arc::clone(file);
         let written = tokio::task::spawn_blocking(move || {
             let mut last_err = None;
@@ -917,7 +927,11 @@ mod tests {
     }
     const SYN: (u16, u16, i32) = (EV_SYN, SYN_REPORT, 0);
 
-    fn feed(fa: &mut FrameAssembler, node: NodeKind, events: &[(u16, u16, i32)]) -> Option<UnifiedInput> {
+    fn feed(
+        fa: &mut FrameAssembler,
+        node: NodeKind,
+        events: &[(u16, u16, i32)],
+    ) -> Option<UnifiedInput> {
         let mut last = None;
         for &(ty, code, value) in events {
             if let Some(frame) = fa.apply(node, ty, code, value) {
@@ -947,7 +961,10 @@ mod tests {
         ];
         for (code, get) in pairs {
             let (ty, c, v) = key(code, 1);
-            assert!(fa.apply(NodeKind::Gamepad, ty, c, v).is_none(), "{code:?} before SYN");
+            assert!(
+                fa.apply(NodeKind::Gamepad, ty, c, v).is_none(),
+                "{code:?} before SYN"
+            );
             assert!(!get(&fa.current().buttons));
             let frame = fa.apply(NodeKind::Gamepad, EV_SYN, SYN_REPORT, 0).unwrap();
             assert!(get(&frame.buttons), "{code:?}");
@@ -974,7 +991,11 @@ mod tests {
             feed(
                 &mut fa,
                 NodeKind::Gamepad,
-                &[abs(AbsoluteAxisCode::ABS_HAT0X, x), abs(AbsoluteAxisCode::ABS_HAT0Y, y), SYN],
+                &[
+                    abs(AbsoluteAxisCode::ABS_HAT0X, x),
+                    abs(AbsoluteAxisCode::ABS_HAT0Y, y),
+                    SYN,
+                ],
             );
             assert_eq!(fa.current().buttons.dpad, dpad, "hat ({x},{y})");
         }
@@ -1024,15 +1045,33 @@ mod tests {
             ],
         )
         .unwrap();
-        assert_eq!(f.touchpad[0], TouchPoint { active: true, x: 100, y: 50 });
-        assert_eq!(f.touchpad[1], TouchPoint { active: true, x: 1900, y: 1000 });
+        assert_eq!(
+            f.touchpad[0],
+            TouchPoint {
+                active: true,
+                x: 100,
+                y: 50
+            }
+        );
+        assert_eq!(
+            f.touchpad[1],
+            TouchPoint {
+                active: true,
+                x: 1900,
+                y: 1000
+            }
+        );
         assert!(f.buttons.touchpad);
         assert_eq!(f.left_stick, (128, 128));
         // Slot 1 lifts; current slot is still 1 (MT protocol B).
         let f = feed(
             &mut fa,
             NodeKind::Touchpad,
-            &[abs(AbsoluteAxisCode::ABS_MT_TRACKING_ID, -1), key(KeyCode::BTN_LEFT, 0), SYN],
+            &[
+                abs(AbsoluteAxisCode::ABS_MT_TRACKING_ID, -1),
+                key(KeyCode::BTN_LEFT, 0),
+                SYN,
+            ],
         )
         .unwrap();
         assert!(f.touchpad[0].active);
@@ -1043,7 +1082,11 @@ mod tests {
             feed(
                 &mut fa,
                 NodeKind::Touchpad,
-                &[abs(AbsoluteAxisCode::ABS_MT_SLOT, 5), abs(AbsoluteAxisCode::ABS_MT_POSITION_X, 1), SYN],
+                &[
+                    abs(AbsoluteAxisCode::ABS_MT_SLOT, 5),
+                    abs(AbsoluteAxisCode::ABS_MT_POSITION_X, 1),
+                    SYN
+                ],
             )
             .is_none()
         );
@@ -1054,22 +1097,47 @@ mod tests {
         let mut fa = FrameAssembler::default();
         fa.apply(NodeKind::Touchpad, EV_KEY, BTN_LEFT, 1);
         // A gamepad SYN must not publish the touchpad's unfinished frame.
-        let f = feed(&mut fa, NodeKind::Gamepad, &[key(KeyCode::BTN_SOUTH, 1), SYN]).unwrap();
+        let f = feed(
+            &mut fa,
+            NodeKind::Gamepad,
+            &[key(KeyCode::BTN_SOUTH, 1), SYN],
+        )
+        .unwrap();
         assert!(f.buttons.cross);
         assert!(!f.buttons.touchpad);
         let f = fa.apply(NodeKind::Touchpad, EV_SYN, SYN_REPORT, 0).unwrap();
         assert!(f.buttons.cross && f.buttons.touchpad);
         // Gamepad commit keeps touchpad click and mute owned by other sources.
         fa.set_mute(true);
-        let f = feed(&mut fa, NodeKind::Gamepad, &[key(KeyCode::BTN_SOUTH, 0), SYN]).unwrap();
+        let f = feed(
+            &mut fa,
+            NodeKind::Gamepad,
+            &[key(KeyCode::BTN_SOUTH, 0), SYN],
+        )
+        .unwrap();
         assert!(f.buttons.touchpad && f.buttons.mute && !f.buttons.cross);
     }
 
     #[test]
     fn unchanged_syn_yields_no_frame() {
         let mut fa = FrameAssembler::default();
-        assert!(feed(&mut fa, NodeKind::Gamepad, &[abs(AbsoluteAxisCode::ABS_X, 128), SYN]).is_none());
-        assert!(fa.apply(NodeKind::Gamepad, EV_SYN, SynchronizationCode::SYN_DROPPED.0, 0).is_none());
+        assert!(
+            feed(
+                &mut fa,
+                NodeKind::Gamepad,
+                &[abs(AbsoluteAxisCode::ABS_X, 128), SYN]
+            )
+            .is_none()
+        );
+        assert!(
+            fa.apply(
+                NodeKind::Gamepad,
+                EV_SYN,
+                SynchronizationCode::SYN_DROPPED.0,
+                0
+            )
+            .is_none()
+        );
     }
 
     #[test]
@@ -1096,18 +1164,40 @@ mod tests {
 
     #[test]
     fn classify_driver_nodes() {
-        let gamepad = NodeCaps { btn_south: true, abs_x: true, ..Default::default() };
-        let touchpad = NodeCaps { abs_x: true, abs_mt_position_x: true, prop_buttonpad: true, ..Default::default() };
-        let motion = NodeCaps { abs_x: true, prop_accelerometer: true, ..Default::default() };
+        let gamepad = NodeCaps {
+            btn_south: true,
+            abs_x: true,
+            ..Default::default()
+        };
+        let touchpad = NodeCaps {
+            abs_x: true,
+            abs_mt_position_x: true,
+            prop_buttonpad: true,
+            ..Default::default()
+        };
+        let motion = NodeCaps {
+            abs_x: true,
+            prop_accelerometer: true,
+            ..Default::default()
+        };
         assert_eq!(classify(&gamepad), Some(NodeKind::Gamepad));
         assert_eq!(classify(&touchpad), Some(NodeKind::Touchpad));
         assert_eq!(
-            classify(&NodeCaps { abs_mt_position_x: true, ..Default::default() }),
+            classify(&NodeCaps {
+                abs_mt_position_x: true,
+                ..Default::default()
+            }),
             Some(NodeKind::Touchpad)
         );
         assert_eq!(classify(&motion), Some(NodeKind::Motion));
         assert_eq!(classify(&NodeCaps::default()), None, "headset jack");
-        assert_eq!(classify(&NodeCaps { btn_south: true, ..Default::default() }), None);
+        assert_eq!(
+            classify(&NodeCaps {
+                btn_south: true,
+                ..Default::default()
+            }),
+            None
+        );
     }
 
     #[test]
@@ -1115,9 +1205,18 @@ mod tests {
         use ConnectionType::*;
         use ControllerType::*;
         assert_eq!(parse_hid_id("0003:054C:0CE6.000D"), Some((Usb, DualSense)));
-        assert_eq!(parse_hid_id("0005:054C:0CE6.0010"), Some((Bluetooth, DualSense)));
-        assert_eq!(parse_hid_id("0003:054C:0DF2.0001"), Some((Usb, DualSenseEdge)));
-        assert_eq!(parse_hid_id("0005:054C:05C4.0002"), Some((Bluetooth, Ds4V1)));
+        assert_eq!(
+            parse_hid_id("0005:054C:0CE6.0010"),
+            Some((Bluetooth, DualSense))
+        );
+        assert_eq!(
+            parse_hid_id("0003:054C:0DF2.0001"),
+            Some((Usb, DualSenseEdge))
+        );
+        assert_eq!(
+            parse_hid_id("0005:054C:05C4.0002"),
+            Some((Bluetooth, Ds4V1))
+        );
         assert_eq!(parse_hid_id("0003:054c:09cc.0003"), Some((Usb, Ds4V2)));
         assert_eq!(parse_hid_id("0018:054C:0CE6.0001"), None, "I2C bus");
         assert_eq!(parse_hid_id("0003:046D:C52B.0004"), None, "not Sony");
@@ -1131,7 +1230,9 @@ mod tests {
             hid_id: hid_id.into(),
             kind,
             conn,
-            event_nodes: (0..nodes).map(|i| PathBuf::from(format!("/dev/input/event{i}"))).collect(),
+            event_nodes: (0..nodes)
+                .map(|i| PathBuf::from(format!("/dev/input/event{i}")))
+                .collect(),
             hidraw: None,
             battery: None,
         }
@@ -1144,7 +1245,11 @@ mod tests {
         let usb_partial = ctl("0003:054C:0CE6.0001", 0);
         let all = [bt.clone(), usb_partial.clone(), usb.clone()];
         assert_eq!(select(&all, None), Some(&usb));
-        assert_eq!(select(&[bt.clone(), usb_partial], None), Some(&bt), "nodes not ready yet");
+        assert_eq!(
+            select(&[bt.clone(), usb_partial], None),
+            Some(&bt),
+            "nodes not ready yet"
+        );
         assert_eq!(select(&all, Some("0005:054C:0CE6.0010")), Some(&bt));
         assert_eq!(select(&all, Some("0003:054C:0CE6.FFFF")), None);
         assert_eq!(select(&[], None), None);
@@ -1163,7 +1268,11 @@ mod tests {
         bt[0] = 0x31;
         bt[11] = 0x04;
         assert_eq!(mute_bit(ControllerType::DualSenseEdge, &bt), Some(true));
-        assert_eq!(mute_bit(ControllerType::Ds4V2, &usb), None, "DS4 has no mute");
+        assert_eq!(
+            mute_bit(ControllerType::Ds4V2, &usb),
+            None,
+            "DS4 has no mute"
+        );
         assert_eq!(mute_bit(ControllerType::DualSense, &usb[..10]), None);
     }
 
@@ -1172,7 +1281,10 @@ mod tests {
         let e = rumble_effect(255, 1, 100_000);
         assert_eq!(e.replay.length, u16::MAX);
         match e.kind {
-            FFEffectKind::Rumble { strong_magnitude, weak_magnitude } => {
+            FFEffectKind::Rumble {
+                strong_magnitude,
+                weak_magnitude,
+            } => {
                 assert_eq!((strong_magnitude, weak_magnitude), (u16::MAX, 257));
             }
             other => panic!("unexpected {other:?}"),
