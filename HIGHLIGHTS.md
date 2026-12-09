@@ -171,6 +171,9 @@ share = "launcher:myaction"
 
 # Linux Port (Ubuntu/Arch) — Technical Highlights
 
+> The tray menu, self-update and packaging described in this section were
+> replaced by the kernel-driver refactor below.
+
 ## What was added
 
 DS4CC now runs natively on Linux (Ubuntu 22.04+, Arch) with **all** legacy
@@ -216,13 +219,66 @@ aarch64 vs Windows-only releases, case-insensitivity, empty asset lists).
 
 ## Packaging
 
-- `packaging/linux/99-ds4cc.rules` — hidraw access for Sony VID `054c`
-  controllers (DS4 v1/v2, DualSense, DualSense Edge) via `input` group +
-  `uaccess`; `/dev/uinput` for the `uinput` group.
+- `packaging/linux/70-ds4cc.rules` (originally shipped as `99-ds4cc.rules`,
+  which sorted after systemd's `73-seat-late.rules` and so never received
+  ACLs; the installer now removes it) — `uaccess` for Sony controllers'
+  hidraw and evdev nodes and for `/dev/uinput`; no groups.
 - `packaging/linux/ds4cc.service` — `systemd --user` unit
   (`ExecStart=%h/.local/bin/ds4cc`, `Restart=on-failure`).
 - `packaging/linux/ds4cc.desktop` — XDG autostart fallback.
 - `packaging/linux/install.sh` — POSIX sh, `set -eu`; detects apt vs pacman,
-  installs runtime deps, creates the `uinput` group, installs the udev rule,
-  installs the binary to `~/.local/bin`, enables the user unit, and prints
-  re-login + Bluetooth pairing (PS + Share) instructions.
+  installs runtime deps, installs the udev rule and the binary to
+  `~/.local/bin`, enables the user unit, and prints Bluetooth pairing
+  instructions.
+
+---
+
+# Linux refactor: kernel driver, profiles, layouts — Technical Highlights
+
+## What changed
+
+The Linux daemon no longer reads the controller through hidapi. It uses the
+kernel `hid-playstation` driver's evdev nodes (gamepad, touchpad, motion)
+with udev netlink hotplug, and is readiness-driven: no polling and no timers
+at idle. USB and Bluetooth are identical at this layer.
+
+- **Idle cost** (real USB DualSense, untouched, 10 s): v3.2.0 Linux 839
+  wakeups/s and 30 ms CPU → ~21 wakeups/s and 0 ms CPU, the ~21 being the
+  pad's own ±1 stick-jitter events (kernel fuzz 0). A jitter-free virtual pad
+  streaming 250 reports/s: 833 wakeups/s → 0. One thread plus a blocking pool
+  on demand, ~8 MB RSS.
+- **Touchpad** node grabbed exclusively while running, so Hyprland no longer
+  moves the pointer twice. **Motion** node opened only when gyro is enabled.
+- **Mute** is consumed by the kernel (it toggles its own mic LED); a hidraw
+  reader thread runs only when `mute` is mapped.
+- **Every button configurable**, including `l2`, `ps`, `mute`, `dpad_*` and
+  analog `l2_full`/`r2_full` (≥ 250, release < 230), with a mapping grammar
+  of `text:`, `line:`, `hold:`, `repeat:`, `seq:`, `exec:`, `sh:`, `hypr:`,
+  `tmux:`, `mouse:`, `rumble:`, `profile:`, `mic:toggle` and combos. Defaults
+  reproduce v3.2.0.
+- **Keys**: the full Windows VK keyboard domain (F1–F24, keypad, media,
+  browser, ISO 102nd, ABNT Ro, right-hand modifiers, Compose) by name,
+  `VK_NAME` or `vk:0xNN`. Characters are lowered through the active xkb
+  layout (verified on `br`) and layout switches are followed live through
+  Hyprland socket2 `activelayout`. Text the layout cannot type falls back to
+  `wtype` / `xdotool`.
+- **Profiles** 1..5 cycled by PS, shown on the player LEDs (P1..P5 =
+  `0x04 0x0A 0x1B 0x1F 0x15`), with optional per-profile lightbar colour.
+  The lightbar is a single RGB zone. LED output is written only on change
+  and only the lightbar/player-LED flags, so other apps' rumble and trigger
+  effects are never cancelled.
+- **Rumble** via kernel force feedback (`rumble:<left>,<right>,<ms>`);
+  **gyro cursor** with hold-to-activate.
+- **Tray** (waybar SNI): status line, profile radio, cursor toggles, Start on
+  login, Open config, Reload config, Quit; re-registers when the tray watcher
+  returns.
+- **Packaging**: `70-ds4cc.rules` (uaccess, USB + BT, `/dev/uinput`), the old
+  `99-ds4cc.rules` removed by the idempotent installer, single-instance lock
+  at `$XDG_RUNTIME_DIR/ds4cc.lock`, `uninstall.sh`.
+- **Tests**: `tools/linux-e2e/` drives a uhid virtual DualSense bound by the
+  stock kernel driver and checks 25 end-to-end assertions against the
+  daemon's captured uinput output.
+
+Not verified on hardware: Bluetooth input and Bluetooth LED output framing.
+DualSense Edge paddles/Fn are not mapped; microphone support is limited to
+`mic:toggle`.

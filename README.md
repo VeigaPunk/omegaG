@@ -58,11 +58,12 @@ The daemon runs in the system tray on **Windows and Linux**
 - **Send keystrokes** — every button maps to a key combo or chord sequence
 - **Drive tmux** — window navigation on the shoulder buttons, keybinds auto-detected from your running tmux server (natively on Linux, via WSL on Windows)
 - **Drive Claude Code CLI** — map buttons to Claude Code actions (e.g. `chat:cycleMode`), auto-resolved from `~/.claude/keybindings.json`
-- **Move the mouse** — touchpad swipe or left stick moves the cursor, touchpad press clicks
+- **Move the mouse** — touchpad swipe or left stick moves the cursor (on Linux also the gyro), touchpad press clicks or runs a mapped action
 - **Scroll** — right stick, vertical + horizontal
-- **Toggle the mic** — DualSense mute button toggles the system microphone
+- **Toggle the mic** — DualSense mute button toggles the system microphone (on Linux when `mute = "mic:toggle"` is mapped)
 
-No hooks, no polling, no agent-state tracking, no profiles. It is a shortcut mapper.
+No hooks, no agent-state tracking. It is a shortcut mapper. On Linux it also
+switches between up to five button profiles with PS.
 
 An optional **OmegaG Codex controller runtime** (Windows-only) provides a testable semantic
 engine. Exact ChatGPT desktop parity is impossible through public APIs today.
@@ -82,14 +83,15 @@ The runtime is disabled by default and cannot consume legacy controls unless
    ~200 ms class lag regime; DualSense with high-rate polling can reach sub‑ms order)
 3. Plug in your controller — done
 
-**Linux (Ubuntu / Arch)**
+**Linux (Arch / Omarchy first; Ubuntu kept)**
 
 ```bash
 cargo build --release
-packaging/linux/install.sh   # then log out and back in
+packaging/linux/install.sh   # asks for sudo only when something changes
+systemctl --user start ds4cc # or log in again
 ```
 
-Keybinds are detected automatically on launch (one probe — native on Linux, WSL on Windows). Everything is configurable via `config.toml` (`%APPDATA%\ds4cc` on Windows, `~/.config/ds4cc` on Linux), but defaults work out of the box.
+Keybinds are detected automatically on launch (one probe — native on Linux, WSL on Windows). Everything is configurable via `config.toml` (`%APPDATA%\ds4cc` on Windows, `~/.config/ds4cc` on Linux), but defaults work out of the box. Linux specifics: [Linux details](#linux-details).
 
 ---
 
@@ -98,14 +100,19 @@ Keybinds are detected automatically on launch (one probe — native on Linux, WS
 1. You launch `ds4cc` — it backgrounds itself and a tray icon appears
 2. One probe detects your tmux prefix + bindings and your Claude Code keybindings
 3. Every configurable button resolves to a key sequence at startup
-4. It connects to your controller via HID and maps input → keystrokes
-   (`SendInput` on Windows, a `uinput` virtual keyboard/mouse on Linux)
+4. It reads your controller and maps input → keystrokes
+   (HID + `SendInput` on Windows; the kernel `hid-playstation` input devices
+   and a `uinput` virtual keyboard/mouse on Linux)
 
 ---
 
 ## Button Map
 
-### Fixed
+This section describes Windows. On Linux every button — including L2, PS,
+Mute and the D-pad — is configurable; see
+[Linux: buttons and defaults](#buttons-and-defaults).
+
+### Fixed (Windows)
 
 | Button | Action |
 |---|---|
@@ -145,6 +152,12 @@ A button value can be:
 ## Configuration
 
 Config file: `%APPDATA%\ds4cc\config.toml` (Windows) or `~/.config/ds4cc/config.toml` (Linux) — all settings optional.
+
+On Linux the complete, commented reference is
+[`packaging/linux/config.toml`](packaging/linux/config.toml) — tray →
+*Open config* writes it to `~/.config/ds4cc/config.toml` when the file is
+missing. Linux-only keys (profiles, gyro, rumble, every button) are described
+under [Linux details](#linux-details).
 
 ```toml
 [buttons]
@@ -330,17 +343,20 @@ Voice dictates. Controller navigates. No keyboard required.
 
 ## Tray Icon
 
+Windows menu:
+
 | Menu item | What it does |
 |---|---|
-| Open Wispr Flow | Launch Wispr Flow — on Linux: "Open voice app" when `[voice] app_command` is set |
+| Open Wispr Flow | Launch Wispr Flow |
 | Restart | Restart DS4CC |
-| Check for Update | Self-update from GitHub releases (per-OS asset) |
-| Enable auto start-up | Toggle startup entry (registry on Windows, systemd user / XDG autostart on Linux) |
+| Check for Update | Self-update from GitHub releases |
+| Enable auto start-up | Toggle the startup registry entry |
 | Mouse: Left Stick | Switch cursor control between touchpad and left stick |
-| Show Log Window | Show/hide the console log window — on Linux: "Open log file" |
+| Show Log Window | Show/hide the console log window |
 | Exit | Quit |
 
-On Linux the tray is a StatusNotifierItem (see the Linux section for desktop notes).
+On Linux the tray is a StatusNotifierItem with its own menu — see
+[Linux: tray](#tray-waybar).
 
 ---
 
@@ -358,7 +374,7 @@ USB takes priority; Bluetooth is the automatic fallback. DS4 defaults to stick-m
 - **Windows** 10 / 11, or **Linux**: Ubuntu 22.04+ / Arch
 - DualSense or DualShock 4 controller (USB or Bluetooth)
 - **Optional:** WSL2 (Windows) or native `tmux` (Linux) — for tmux / Claude Code keybind detection
-- **Linux only:** group membership in `uinput` + `input` (the installer sets this up); optional `pactl`/`wpctl` for mic toggle
+- **Linux only:** the udev rule from the installer (seat ACLs, no group changes); `libxkbcommon`; optional `pactl`/`wpctl` for `mic:toggle`, `wtype` (Wayland) or `xdotool` (X11) for text the active keyboard layout cannot type
 
 ---
 
@@ -378,9 +394,9 @@ cargo build --release
 packaging/linux/install.sh
 ```
 
-Installs to `~/.local/bin/ds4cc`, sets up udev rules, group membership and a
-`systemd --user` unit (see the Linux section for details). Log out and back in
-afterwards.
+Installs `~/.local/bin/ds4cc`, the udev rule `/etc/udev/rules.d/70-ds4cc.rules`
+and a `systemd --user` unit. No group changes and no re-login needed; see
+[Linux details](#linux-details).
 
 ### Build from source
 
@@ -407,26 +423,35 @@ To build the installer, compile `installer/ds4cc.iss` with [Inno Setup](https://
 ## Architecture
 
 ```
-main.rs            Startup, connection loop, input/output orchestration, CLI flags
+main.rs            Startup, CLI flags, Windows connection loop, Linux daemon loop
 keys.rs            Portable key model (combo parsing, per-OS lowering)
 platform/          OS backends behind a shared interface
+  linux/device.rs    kernel hid-playstation session: evdev input, udev hotplug,
+                     hidraw mute reader, LED / rumble output
   linux/inject.rs    uinput virtual keyboard/mouse (evdev)
+  linux/keymap.rs    characters → keycodes through the active xkb layout
   linux/mic.rs       pactl / wpctl microphone toggle
   linux/autostart.rs systemd user unit + XDG autostart
+  linux/instance.rs  single-instance lock
   linux/paths.rs     XDG config/state directories
 config.rs          TOML config with serde defaults (same schema on both OSes)
 detect.rs          Single-probe keybind detection (native on Linux, WSL on Windows)
+commands.rs        Non-blocking process actions (exec:, sh:, hypr:, tmux:)
+hyprland.rs        Hyprland socket2 listener: follows keyboard-layout changes (Linux)
 native_run.rs      Linux process runner (no shell, kill-on-timeout)
 tmux_detect.rs     Pure tmux notation/binding parsers
 controller.rs      VID/PID detection, controller type enums
-hid.rs             HID device discovery, open, read/write (hidraw on Linux)
-input.rs           Raw HID report parsing → UnifiedInput
-mapper.rs          Button map resolution + dispatch, d-pad repeat, scroll, mouse
+hid.rs             HID device discovery, open, read/write (Windows)
+state.rs           Raw HID report → validated UnifiedInput (Windows)
+input.rs           Report parsing and the shared UnifiedInput model
+mapper.rs          Button map resolution + dispatch, profiles, d-pad repeat,
+                   scroll, mouse, gyro
 output.rs          HID output reports (lightbar + player LED + mic LED)
 mic.rs             Microphone toggle dispatch (Core Audio COM on Windows)
+status.rs          Daemon ↔ tray status and commands (Linux)
 tray.rs            Tray dispatch (tray-icon on Windows)
 tray_linux.rs      StatusNotifierItem tray (ksni, pure-Rust D-Bus)
-update.rs          Self-update from GitHub releases (per-OS assets)
+update.rs          Self-update from GitHub releases (Windows)
 wsl.rs             Shared WSL command execution utility (Windows only)
 codex_*.rs         Optional codex controller runtime (Windows only)
 ```
@@ -434,81 +459,344 @@ codex_*.rs         Optional codex controller runtime (Windows only)
 ## Technical Notes
 
 - Rust 2024 edition, `tokio` async runtime; one codebase, `cfg`-gated OS backends
-- HID via `hidapi` (BT CRC validation, USB-priority reconnect loop; hidraw backend on Linux)
-- Input read timeout 5ms; output refresh 100ms (static lightbar + mute LED)
+- Windows: HID via `hidapi` (BT CRC validation, USB-priority reconnect loop); input read timeout 5 ms; output refresh 100 ms (static lightbar + mute LED)
+- Linux: kernel `hid-playstation` evdev nodes plus udev netlink hotplug, readiness-driven — no polling and no timers while idle; LED output written only on change
 - Keystroke/mouse injection: `SendInput` on Windows, `evdev`/`uinput` virtual device on Linux
 - Mic mute: Windows Core Audio COM (`IAudioEndpointVolume`); `pactl`/`wpctl` on Linux
 - Tray: `tray-icon` on Windows, `ksni` (StatusNotifierItem) on Linux
-- 215 unit/integration tests, all hardware-free (mocked tmux, parsers, injectors)
+- Unit/integration tests are hardware-free (mocked tmux, parsers, injectors); the Linux end-to-end harness drives a virtual DualSense through the real kernel driver ([`tools/linux-e2e/`](tools/linux-e2e/README.md))
 
 ---
 
-## Linux details (Ubuntu/Arch)
+## Linux details
 
-The same daemon runs natively on Linux — Ubuntu 22.04+ and Arch — with the
-full shortcut-mapper feature set over USB **and** Bluetooth.
+Primary target: Arch / Omarchy (Hyprland + waybar).
+Ubuntu 22.04+ is kept in the installer. Verified on a DualSense over USB.
 
-### Requirements
+### How it reads the controller
 
-- Ubuntu 22.04+ or Arch Linux
-- DualSense or DualShock 4 controller (USB or Bluetooth)
-- Group membership in `uinput` + `input` (the installer sets this up)
-- **Optional:** `tmux` — enables tmux keybind auto-detection (native, no WSL)
-- **Optional:** `pactl` (PipeWire/PulseAudio) or `wpctl` — system mic toggle
+- The kernel driver `hid-playstation` turns the controller into three input
+  devices — gamepad, touchpad and motion sensors. omegaG reads those evdev
+  nodes and learns about plug/unplug from udev netlink events. Everything is
+  readiness-driven: no polling and no timers while idle. USB and Bluetooth
+  look identical at this layer.
+- The touchpad device is grabbed exclusively while omegaG runs, so Hyprland
+  no longer treats it as a second touchpad and the pointer does not move
+  twice. It is released when omegaG exits.
+- The motion-sensor device is opened only while the gyro cursor is enabled.
+- The mute button is consumed by the kernel (it toggles the controller's own
+  mic LED) and is readable only through hidraw. A hidraw reader thread runs
+  only when `mute` is mapped in an active profile.
+- Output (lightbar, player LEDs) is written only when it changes, and only
+  those fields: rumble or trigger effects set by other applications are never
+  cancelled.
 
-### Quick install
+Idle cost, 10 s window, controller untouched:
+
+| Source | v3.2.0 (Linux) | This version |
+|---|---|---|
+| Real USB DualSense | 839 wakeups/s, 30 ms CPU | ~21 wakeups/s, 0 ms CPU |
+| Virtual pad without stick jitter, streaming 250 reports/s | 833 wakeups/s | 0 wakeups/s, 0 ms CPU |
+
+The ~21 wakeups/s on real hardware are the pad's own ±1 stick-jitter events
+(the kernel applies no fuzz to these axes); each one is a real input event,
+not a timer. The daemon runs on one thread (plus a blocking pool on demand)
+in about 8 MB RSS. Measure your own with
+`tools/linux-e2e/measure_idle.sh "$(pgrep -x ds4cc)" 10`.
+
+### Install
 
 ```bash
 cargo build --release
 packaging/linux/install.sh
 ```
 
-The installer (`packaging/linux/install.sh`, POSIX sh) detects `apt` vs
-`pacman`, installs runtime deps (`libudev1`/`systemd-libs`, `tar`, `tmux`),
-creates the `uinput` group, adds you to `uinput`+`input`, installs the udev
-rule, copies the binary to `~/.local/bin/ds4cc`, and enables the
-`systemd --user` unit (falls back to XDG autostart when `systemctl --user`
-is unavailable). **Log out and back in afterwards** — group membership only
-applies to new sessions.
+`install.sh` is idempotent (re-run it to upgrade) and asks for root only when
+something actually changes. It:
 
-### Permissions / udev
+1. installs runtime packages — Arch: `libxkbcommon wtype`; Debian/Ubuntu:
+   `libxkbcommon0 libudev1 wtype xdotool`;
+2. installs the udev rule `/etc/udev/rules.d/70-ds4cc.rules`, removes the old
+   `99-ds4cc.rules`, loads `uinput` if needed and re-triggers udev;
+3. copies the binary to `~/.local/bin/ds4cc` (atomic replace; set
+   `DS4CC_BIN=/path/to/ds4cc` to install another build);
+4. installs and enables the `systemd --user` unit `ds4cc.service`, bound to
+   `graphical-session.target`, and restarts it if it was running. Without a
+   user systemd it falls back to `~/.config/autostart/ds4cc.desktop`.
 
-`packaging/linux/99-ds4cc.rules` grants:
+No groups are created and no user is added to any group, so no re-login is
+needed: start it now with `systemctl --user start ds4cc`.
 
-- **hidraw access** to Sony controllers (VID `054c`: DS4 v1/v2, DualSense,
-  DualSense Edge) for the `input` group + active session (`uaccess`)
-- **/dev/uinput** access for the `uinput` group (virtual keyboard/mouse the
-  daemon injects keystrokes through)
+- Logs: `journalctl --user -u ds4cc -f`
+- Remove: `packaging/linux/uninstall.sh` (keeps `~/.config/ds4cc`;
+  `DS4CC_PURGE=1` removes it too)
+- Optional: `tmux` (keybind auto-detection), `pactl` or `wpctl` (`mic:toggle`)
 
-If injection fails, the daemon logs the exact remediation
-(`modprobe uinput`, udev rule, group membership, re-login) and keeps running
-in a feature-degraded mode — it never panics.
+Only one copy runs per user: a lock at `$XDG_RUNTIME_DIR/ds4cc.lock` makes a
+second start exit with `ds4cc is already running (pid N)`.
+
+### Permissions (udev)
+
+`70-ds4cc.rules` adds `TAG+="uaccess"`, so systemd-logind gives the user at
+the active seat an ACL on:
+
+- the hidraw and evdev nodes of Sony controllers, matched by their HID parent
+  (`0003:054C:<PID>.*` USB, `0005:054C:<PID>.*` Bluetooth) for DualSense
+  `0CE6`, DualSense Edge `0DF2`, DualShock 4 `05C4` / `09CC`;
+- `/dev/uinput` (the virtual keyboard/mouse omegaG types through).
+
+The file must sort before systemd's `73-seat-late.rules`, which turns the tag
+into ACLs; the earlier `99-ds4cc.rules` sorted after it and granted nothing,
+which is why the installer deletes it. If `/dev/uinput` is not writable the
+tray shows *Input injection unavailable (/dev/uinput)* and the daemon keeps
+running.
+
+### Command line
+
+| Flag | Effect |
+|---|---|
+| `-h`, `--help` | Print help and exit |
+| `-V`, `--version` | Print version and exit |
+| `-v`, `--verbose` | Debug-level logging |
+| `--no-tray` | Run without the tray icon |
+| `--dry-run` | Log decoded input and resolved actions; never inject, grab the touchpad or write to the controller |
+| `--device <HID_ID>` | Use only this controller, e.g. `0003:054C:0CE6.000D` (default: USB first) |
+
+### Mapping grammar
+
+Every button key takes one string, resolved in this order:
+
+| Value | Meaning |
+|---|---|
+| `""` | unmapped (button does nothing) |
+| `"next-window"` | tmux action → prefix + detected key |
+| `"chat:cycleMode"` | Claude Code action → detected chord(s) |
+| `"launcher:<name>"` | text from `[launchers.<name>]` (+ Enter) |
+| `"text:<literal>"` | type literal text |
+| `"line:<literal>"` | type literal text, then Enter |
+| `"hold:<combo>"` | keys down on press, up on release |
+| `"repeat:<combo>"` | fire on press, auto-repeat while held (300 ms delay, then every 100 ms) |
+| `"seq:<combo> <combo> …"` | chord sequence (10 ms gap) |
+| `"exec:<argv…>"` | spawn a program, no shell |
+| `"sh:<command>"` | run through `sh -c` |
+| `"hypr:<dispatcher args>"` | `hyprctl dispatch <args>` |
+| `"tmux:<args>"` | `tmux <args>` |
+| `"mouse:left\|right\|middle"` | click (`hold:mouse:left` = drag) |
+| `"rumble:<left>,<right>,<ms>"` | rumble pulse, motors 0–255 |
+| `"profile:next\|prev\|1..5"` | switch profile |
+| `"mic:toggle"` | toggle the system microphone |
+| `"<combo>"` | one chord: `"ctrl+shift+b"`, `"C-b"`, `"&"`, `"vk:0x5B"` |
+| `"<combo> <combo> …"` | chord sequence when every token parses |
+
+**Keys** (case-insensitive) cover the full Windows virtual-key keyboard set:
+letters, digits and punctuation; `enter`, `escape`, `tab`, `space`,
+`backspace`, `delete`, arrows, `home`/`end`/`pageup`/`pagedown`/`insert`;
+`F1`–`F24`; modifiers `ctrl`, `shift`, `alt`, `super` and the right-hand
+`rctrl`, `rshift`, `ralt`/`altgr`, `rsuper`; keypad `kp0`–`kp9`, `kpadd`,
+`kpsubtract`, `kpmultiply`, `kpdivide`, `kpdecimal`, `kpenter`; media
+(`volumeup`, `volumedown`, `volumemute`, `playpause`, `medianext`,
+`mediaprev`, `mediastop`); browser (`browserback`, `browserforward`,
+`browserrefresh`, `browserhome`, `browsersearch`); `menu`/`compose`, the ISO
+key `102nd`, the ABNT key `ro`, `printscreen`, `scrolllock`, `pause`,
+`capslock`, `numlock`. Windows names work as `VK_NAME` (e.g. `VK_LWIN`), raw
+codes as `vk:0xNN`. Shifted characters such as `&` add Shift automatically.
+
+**Keyboard layouts.** Characters are lowered through the active xkb layout
+(Hyprland's main keyboard), so punctuation comes out right on non-US layouts
+(verified with `br`). Layout switches are followed live through Hyprland's
+`activelayout` event. Text (`text:`, `line:`, launchers) is typed on the same
+virtual keyboard when every character exists in the layout; otherwise it
+falls back to `wtype` (Wayland) or `xdotool` (X11).
+
+### Buttons and defaults
+
+Defaults reproduce v3.2.0.
+
+| Key | Default | Notes |
+|---|---|---|
+| `cross` | `enter` | |
+| `circle` | `escape` | |
+| `square` | `new-window` | tmux |
+| `triangle` | `tab` | |
+| `l1` | `previous-window` | tmux |
+| `r1` | `next-window` | tmux |
+| `l2` | `hold:ctrl+super` | push-to-talk hold |
+| `r2` | `kill-window` | tmux |
+| `l2_full` | `""` | L2 pressed to ≥ 250/255; re-arms below 230 |
+| `r2_full` | `""` | R2 pressed to ≥ 250/255; re-arms below 230 |
+| `l3` | `launcher:godspeed` | types `\| godspeed` + Enter |
+| `r3` | `ctrl+u` | |
+| `share` | `""` | Create button on DualSense |
+| `options` | `""` | |
+| `ps` | `profile:next` | |
+| `touchpad` | `new-window -c ~` | physical pad click; `""` = left click |
+| `mute` | `""` | mapping it starts the hidraw reader |
+| `dpad_up` | `repeat:up` | |
+| `dpad_down` | `repeat:down` | |
+| `dpad_left` | `repeat:left` | |
+| `dpad_right` | `repeat:right` | |
+
+### Profiles
+
+- `profiles = 4` (top-level key, 1..5) sets how many profiles PS cycles
+  through. `[buttons]` is P1; `[profile_1]` .. `[profile_4]` are P2 .. P5 and
+  take the same keys. A profile table that is absent uses the built-in
+  defaults; keys missing from a present table also take the built-in
+  defaults, not the values from `[buttons]`.
+- The five white player dots show the active profile — masks P1..P5 =
+  `0x04`, `0x0A`, `0x1B`, `0x1F`, `0x15`. The dots are on/off only.
+- `profile_lightbar = [[r, g, b], …]` (top-level, P1 first) colours the
+  lightbar per profile; profiles without an entry use `[lightbar]`.
+- The lightbar is **one** RGB zone: both strips beside the touchpad are a
+  single LED group in the controller protocol and in the kernel. Five
+  independently coloured edge LEDs do not exist.
+- `[rumble] on_profile_switch = true` adds a short rumble on every switch
+  (default `false`).
+
+### Rumble
+
+`rumble:<left>,<right>,<ms>` plays through kernel force feedback: left =
+heavy motor, right = light motor, each 0–255, for `<ms>` milliseconds.
+
+### Gyro cursor
+
+`[gyro]` moves the pointer from the motion sensors: `enabled`,
+`sensitivity` (pixels per degree), `dead_zone` (degrees/second), `activate`
+(button name to hold, e.g. `"r1"`; empty = always active), `invert_x`,
+`invert_y`. With `enabled = true` the tray gets a *Gyro cursor* toggle.
+
+### Full config reference
+
+All keys with their defaults (`~/.config/ds4cc/config.toml`; every key is
+optional). Top-level keys must stay above the first `[table]`.
+
+```toml
+profiles = 4                    # 1..5
+profile_lightbar = []           # e.g. [[255, 140, 0], [0, 120, 255]]
+
+[buttons]                       # P1
+cross      = "enter"
+circle     = "escape"
+square     = "new-window"
+triangle   = "tab"
+l1         = "previous-window"
+r1         = "next-window"
+l2         = "hold:ctrl+super"
+r2         = "kill-window"
+l2_full    = ""
+r2_full    = ""
+l3         = "launcher:godspeed"
+r3         = "ctrl+u"
+share      = ""
+options    = ""
+ps         = "profile:next"
+touchpad   = "new-window -c ~"
+mute       = ""
+dpad_up    = "repeat:up"
+dpad_down  = "repeat:down"
+dpad_left  = "repeat:left"
+dpad_right = "repeat:right"
+
+[profile_1]                     # P2 (also [profile_2] .. [profile_4]); same keys as [buttons]
+cross = "hypr:workspace 1"
+ps    = "profile:next"
+
+[launchers.godspeed]            # built in; define more as [launchers.<name>]
+text  = "| godspeed"
+enter = true
+
+[lightbar]                      # default lightbar colour
+r = 255
+g = 140
+b = 0
+
+[rumble]
+on_profile_switch = false
+
+[gyro]                          # motion-sensor cursor
+enabled     = false
+sensitivity = 12.0
+dead_zone   = 1.5
+activate    = ""
+invert_x    = false
+invert_y    = false
+
+[stick_mouse]                   # left stick = precise cursor
+enabled     = true
+sensitivity = 7.0
+dead_zone   = 6
+
+[touchpad]                      # touchpad = fast cursor
+enabled     = true
+sensitivity = 10.0
+
+[scroll]                        # right stick = scroll
+dead_zone   = 20
+sensitivity = 1.0
+horizontal  = true
+
+[tmux]
+auto_detect = true
+prefix      = "Ctrl+B"
+
+[voice]                         # adds "Open voice app" to the tray menu
+app_command = ""
+```
+
+`[profile_1]` above is an example, not a default. After editing, pick
+*Reload config* in the tray.
+
+### Tray (waybar)
+
+The tray is a StatusNotifierItem; on Omarchy it shows in waybar's tray. The
+icon is dimmed while no controller is connected. Menu:
+
+- status line — e.g. `DualSense · USB · P2 · 80%`, or *Waiting for controller*
+  (plus *Input injection unavailable (/dev/uinput)* when that applies)
+- *Profile* — radio items P1..Pn
+- *Stick cursor*, *Touchpad cursor*, *Gyro cursor* (only with
+  `[gyro] enabled = true`) — toggles
+- *Open voice app* — only when `[voice] app_command` is set
+- *Start on login* — enables/disables the systemd user unit (XDG autostart
+  without user systemd)
+- *Open config* — creates `~/.config/ds4cc/config.toml` from the commented
+  template if missing, then opens it
+- *Reload config*
+- *Quit*
+
+Omarchy notes: the icon may sit inside waybar's collapsed tray drawer (hover
+the expand arrow). omegaG survives waybar restarts and a late waybar start —
+it registers again when the tray watcher returns. If the icon disappears, run
+`omarchy restart waybar`.
+
+GNOME needs the *AppIndicator and KStatusNotifierItem Support* extension;
+without a tray the daemon keeps running.
+
+### Microphone
+
+`mute` is unmapped by default; the kernel then toggles only the controller's
+mic LED. `mute = "mic:toggle"` toggles the system microphone through `pactl`
+(PipeWire/PulseAudio) or `wpctl`. Deeper microphone integration is not
+implemented yet.
 
 ### Bluetooth pairing
 
-1. Hold **PS + Share** until the light bar flashes rapidly (pairing mode)
-2. Pair "Wireless Controller" from your desktop's Bluetooth settings
+1. Hold **PS + Create** (Share on DualShock 4) until the lightbar flashes
+   rapidly
+2. Pair "DualSense Wireless Controller" from your desktop's Bluetooth
+   settings
 
-USB works out of the box and takes priority; Bluetooth is the automatic
-fallback, exactly like on Windows.
+With both connected, USB is used first; `--device` pins one controller.
 
-### Tray icon
+### Limits and not verified
 
-The tray is a StatusNotifierItem (ksni):
-
-- **KDE Plasma** — works natively
-- **GNOME** — install the *AppIndicator and KStatusNotifierItem Support*
-  extension, otherwise no icon is shown (the daemon still runs headless)
-
-Menu: *Open voice app* (only when `[voice] app_command` is set in
-`~/.config/ds4cc/config.toml`), *Restart*, *Check for Update*,
-*Enable auto start-up*, *Mouse: Left Stick*, *Open log file*, *Exit*.
-Self-update replaces the running binary atomically from the
-`ds4cc-linux-x86_64.tar.gz` release asset; releases without a Linux asset
-are reported as "no update available".
-
-CLI flags: `--help`, `--version`, `--verbose`, `--no-tray` (the tray is also
-auto-skipped when no D-Bus session bus is reachable).
+- Bluetooth input uses the same kernel path as USB but was not tested on
+  hardware; Bluetooth LED output framing is unverified.
+- DualShock 4 is matched by the udev rule and device code but was not
+  verified in this release.
+- DualSense Edge back paddles and Fn buttons are not mapped.
+- Microphone integration is limited to `mic:toggle`.
+- Stick-jitter wakeups on real hardware are input events from the pad.
 
 ### Codex runtime is Windows-only
 
@@ -520,27 +808,20 @@ but if `enabled = true` the daemon logs a warning and ignores it.
 
 | Feature | Windows | Linux |
 |---|:---:|:---:|
-| Button → key combo mapping | ✓ | ✓ (evdev/uinput) |
-| D-pad hold-repeat, chords, admission limits | ✓ | ✓ |
+| Button → key combo mapping | ✓ | ✓ (evdev/uinput, active xkb layout) |
+| D-pad hold-repeat, chords | ✓ | ✓ |
 | Mouse via touchpad / left stick, scroll | ✓ | ✓ |
 | tmux keybind auto-detect | ✓ (via WSL) | ✓ (native) |
 | Claude Code keybindings detect | ✓ | ✓ (native) |
 | Launcher actions (`launcher:<name>`) | ✓ | ✓ |
-| Mic toggle (DualSense mute button) | ✓ (Core Audio) | ✓ (`pactl`/`wpctl`) |
-| Tray menu parity | ✓ | ✓ (ksni; "Open voice app" replaces Wispr) |
+| Mic toggle (DualSense mute button) | ✓ (Core Audio) | ✓ (`mic:toggle`, `pactl`/`wpctl`) |
+| Tray menu | ✓ | ✓ (own menu, see above) |
 | Auto-start toggle | ✓ (registry) | ✓ (systemd --user / XDG autostart) |
-| Self-update | ✓ (installer) | ✓ (tarball, atomic replace) |
-| USB priority + BT fallback reconnect | ✓ | ✓ |
+| Self-update | ✓ (installer) | ✗ (re-run `install.sh`) |
 | Codex controller runtime | ✓ | ✗ (Windows-only) |
 | Wispr Flow integration | ✓ | via `[voice] app_command` |
 
-Config on Linux: `~/.config/ds4cc/config.toml` — same schema as Windows,
-plus the optional:
-
-```toml
-[voice]
-app_command = ""   # e.g. "wispr-flow" — adds "Open voice app" to the tray
-```
+Testing on Linux: [`tools/linux-e2e/README.md`](tools/linux-e2e/README.md).
 
 ## Acknowledgments
 
