@@ -19,27 +19,72 @@
 #   "exec:<argv…>"              spawn a program, no shell
 #   "sh:<command>"              run through `sh -c`
 #   "hypr:<dispatcher args>"    `hyprctl dispatch <args>`
+#   "workspace:next|prev[:MIN-MAX]"  Hyprland workspace ±1, wraps in MIN..MAX
+#                               (default 1-5; outside it: next → MIN, prev → MAX)
 #   "tmux:<args>"               `tmux <args>`
 #   "mouse:left|right|middle"   click (`hold:mouse:left` = drag)
 #   "rumble:<left>,<right>,<ms>" rumble pulse, motors 0–255
 #   "profile:next|prev|1..5"    switch profile
 #   "mic:toggle"                toggle the system microphone
+#   "macro:<steps>"             exact key timeline, steps run in order:
+#                                 +KEY  key down     -KEY  key up
+#                                 ~N    wait N ms (0..5000)
+#                                 "text" type text (\" and \\ escape)
+#                               keys still down at the end are released
 #   "<combo>"                   one chord: "ctrl+shift+b", "C-b", "&", "vk:0x5B"
 #   "<combo> <combo> …"         chord sequence when every token parses
+#
+# Key names include contextmenu (also context, menu, apps, compose) — the
+# PC context-menu key.
+#
+# ── Long press ──────────────────────────────────────────────────────────
+# Every button also takes "<button>_long" (cross_long, l3_long,
+# touchpad_long, dpad_up_long, …). With a _long action the button's normal
+# action fires on release when held shorter than long_press_ms; held that
+# long, the _long action fires once while still held and the release does
+# nothing. Buttons without _long fire on press as usual. _long is ignored
+# (with a warning) when the button's action is hold: or repeat:.
 #
 # ── Profiles ────────────────────────────────────────────────────────────
 # PS cycles profiles (player LEDs show the active one).
 # [buttons] is P1; [profile_1] .. [profile_4] are P2 .. P5.
-# A profile table that is absent uses the built-in defaults.
+# Built in: P1 is the "omp" map below; P2 .. P5 are the classic v3.2.0 map.
+# Keys missing from a table take that profile's built-in value.
 #
 # Top-level keys (keep them above the first [table]):
-# profiles = 4                  # 1..5
-# profile_lightbar = [          # lightbar RGB per profile, P1 first;
-#   [255, 140, 0],              # profiles without an entry use [lightbar]
-#   [0, 120, 255],
-# ]
+# profiles      = 2             # 1..5
+# long_press_ms = 750           # hold time that triggers a _long action
+# profile_lightbar = []         # RGB per profile, P1 first, e.g.
+#                               # [[255, 140, 0], [0, 120, 255]];
+#                               # profiles without an entry use [lightbar]
 
-# [buttons]
+# [buttons]                     # P1 "omp" (Omarchy)
+# cross      = "macro:+enter ~15 -enter"
+# circle     = "macro:+escape ~15 -escape"
+# triangle   = "macro:\"/switch\" +enter ~15 -enter"
+# square     = "macro:\"/restart\" +enter ~15 -enter"
+# share      = "macro:\"/export\" +enter ~15 -enter"
+# options    = "macro:+super ~5 +alt ~5 +enter ~11 -super ~5 -alt ~5 -enter ~5 \"cd projects\" +enter ~5 -enter ~5 \"omp\" +enter ~5 -enter"
+# l1         = "workspace:prev:1-5"
+# r1         = "workspace:next:1-5"
+# l2         = "super+alt+space"   # Omarchy menu
+# r2         = "super+space"       # app launcher
+# l2_full    = ""               # L2 pressed past 250/255
+# r2_full    = ""               # R2 pressed past 250/255
+# l3         = "macro:+alt ~5 +a ~17 -alt ~5 -a"
+# l3_long    = "macro:+super ~5 +a ~5 -super ~5 -a ~17 +super ~5 +c ~5 -super ~5 -c"
+# r3         = "macro:+shift ~5 +alt ~17 -shift ~5 -alt"
+# r3_long    = "macro:+super ~5 +v ~5 -super ~5 -v ~17 +enter ~5 -enter"
+# ps         = "profile:next"
+# touchpad      = "mouse:left"  # physical pad click: left click on release
+# touchpad_long = "macro:+contextmenu ~5 -contextmenu"   # held 750 ms
+# mute       = ""
+# dpad_up    = "repeat:up"
+# dpad_down  = "repeat:down"
+# dpad_left  = "repeat:left"
+# dpad_right = "repeat:right"
+
+# [profile_1]                   # P2 classic v3.2.0 — same keys as [buttons]
 # cross      = "enter"
 # circle     = "escape"
 # square     = "new-window"
@@ -48,23 +93,19 @@
 # r1         = "next-window"
 # l2         = "hold:ctrl+super"
 # r2         = "kill-window"
-# l2_full    = ""               # L2 pressed past 250/255
-# r2_full    = ""               # R2 pressed past 250/255
+# l2_full    = ""
+# r2_full    = ""
 # l3         = "launcher:godspeed"
 # r3         = "ctrl+u"
 # share      = ""
 # options    = ""
 # ps         = "profile:next"
-# touchpad   = "new-window -c ~"   # physical pad click
+# touchpad   = "new-window -c ~"
 # mute       = ""
 # dpad_up    = "repeat:up"
 # dpad_down  = "repeat:down"
 # dpad_left  = "repeat:left"
 # dpad_right = "repeat:right"
-
-# [profile_1]                   # P2 — same keys as [buttons]
-# cross = "hypr:workspace 1"
-# ps    = "profile:next"
 
 # [launchers.godspeed]
 # text  = "| godspeed"
@@ -91,9 +132,10 @@
 # sensitivity = 7.0
 # dead_zone   = 6
 
-# [touchpad]                    # touchpad = fast cursor
-# enabled     = true
-# sensitivity = 10.0
+# [touchpad]                    # touchpad = cursor, Magic-Trackpad-like feel
+# enabled      = true
+# sensitivity  = 1.0            # pixels per pad unit before acceleration
+# acceleration = true           # slow = precise (×0.35), fast flick = far (×1.6)
 
 # [scroll]                      # right stick = scroll
 # dead_zone   = 20

@@ -580,13 +580,37 @@ Every button key takes one string, resolved in this order:
 | `"exec:<argv…>"` | spawn a program, no shell |
 | `"sh:<command>"` | run through `sh -c` |
 | `"hypr:<dispatcher args>"` | `hyprctl dispatch <args>` |
+| `"workspace:next\|prev[:MIN-MAX]"` | Hyprland workspace ±1 with wrap inside MIN..MAX (default `1-5`) |
 | `"tmux:<args>"` | `tmux <args>` |
 | `"mouse:left\|right\|middle"` | click (`hold:mouse:left` = drag) |
 | `"rumble:<left>,<right>,<ms>"` | rumble pulse, motors 0–255 |
 | `"profile:next\|prev\|1..5"` | switch profile |
 | `"mic:toggle"` | toggle the system microphone |
+| `"macro:<steps>"` | exact key timeline, see below |
 | `"<combo>"` | one chord: `"ctrl+shift+b"`, `"C-b"`, `"&"`, `"vk:0x5B"` |
 | `"<combo> <combo> …"` | chord sequence when every token parses |
+
+**Macros.** `macro:` takes whitespace-separated steps and runs them in order,
+with exact timing, off the input path:
+
+| Step | Effect |
+|---|---|
+| `+KEY` | key down (any single key name, e.g. `super`, `alt`, `enter`, `a`, `contextmenu`, `f5`) |
+| `-KEY` | key up |
+| `~N` | wait N ms (0–5000) |
+| `"text"` | type literal text, like `text:` (`\"` and `\\` escape) |
+
+Keys still down when the macro ends are released. Inside a TOML string the
+quotes are escaped: `triangle = "macro:\"/switch\" +enter ~15 -enter"`. A
+step that does not parse leaves the button unmapped and the log names the
+bad token.
+
+**Workspaces.** `workspace:next` / `workspace:prev` read the current
+workspace from `hyprctl -j activeworkspace` and switch with
+`hyprctl dispatch workspace <n>`, one step up or down, wrapping inside the
+range: with `1-5`, next from 5 goes to 1 and prev from 1 goes to 5. From a
+workspace outside the range, next goes to MIN and prev to MAX. Linux only
+(Windows logs a warning).
 
 **Keys** (case-insensitive) cover the full Windows virtual-key keyboard set:
 letters, digits and punctuation; `enter`, `escape`, `tab`, `space`,
@@ -596,7 +620,8 @@ letters, digits and punctuation; `enter`, `escape`, `tab`, `space`,
 `kpsubtract`, `kpmultiply`, `kpdivide`, `kpdecimal`, `kpenter`; media
 (`volumeup`, `volumedown`, `volumemute`, `playpause`, `medianext`,
 `mediaprev`, `mediastop`); browser (`browserback`, `browserforward`,
-`browserrefresh`, `browserhome`, `browsersearch`); `menu`/`compose`, the ISO
+`browserrefresh`, `browserhome`, `browsersearch`); `contextmenu` (also
+`context`, `menu`, `apps`, `compose`) for the PC context-menu key, the ISO
 key `102nd`, the ABNT key `ro`, `printscreen`, `scrolllock`, `pause`,
 `capslock`, `numlock`. Windows names work as `VK_NAME` (e.g. `VK_LWIN`), raw
 codes as `vk:0xNN`. Shifted characters such as `&` add Shift automatically.
@@ -610,39 +635,79 @@ falls back to `wtype` (Wayland) or `xdotool` (X11).
 
 ### Buttons and defaults
 
-Defaults reproduce v3.2.0.
+Linux ships two profiles: **P1 "omp"**, built for Omarchy (`[buttons]`),
+and **P2 classic**, the v3.2.0 map (`[profile_1]`). Windows defaults are
+unchanged (classic map as P1, touchpad sensitivity 10 without
+acceleration).
 
-| Key | Default | Notes |
-|---|---|---|
-| `cross` | `enter` | |
-| `circle` | `escape` | |
-| `square` | `new-window` | tmux |
-| `triangle` | `tab` | |
-| `l1` | `previous-window` | tmux |
-| `r1` | `next-window` | tmux |
-| `l2` | `hold:ctrl+super` | push-to-talk hold |
-| `r2` | `kill-window` | tmux |
-| `l2_full` | `""` | L2 pressed to ≥ 250/255; re-arms below 230 |
-| `r2_full` | `""` | R2 pressed to ≥ 250/255; re-arms below 230 |
-| `l3` | `launcher:godspeed` | types `\| godspeed` + Enter |
-| `r3` | `ctrl+u` | |
-| `share` | `""` | Create button on DualSense |
-| `options` | `""` | |
-| `ps` | `profile:next` | |
-| `touchpad` | `new-window -c ~` | physical pad click; `""` = left click |
-| `mute` | `""` | mapping it starts the hidraw reader |
-| `dpad_up` | `repeat:up` | |
-| `dpad_down` | `repeat:down` | |
-| `dpad_left` | `repeat:left` | |
-| `dpad_right` | `repeat:right` | |
+| Key | P1 "omp" default | P2 classic default | Notes |
+|---|---|---|---|
+| `cross` | `macro:+enter ~15 -enter` | `enter` | |
+| `circle` | `macro:+escape ~15 -escape` | `escape` | |
+| `triangle` | `macro:"/switch" +enter ~15 -enter` | `tab` | |
+| `square` | `macro:"/restart" +enter ~15 -enter` | `new-window` | classic: tmux |
+| `share` | `macro:"/export" +enter ~15 -enter` | `""` | Create button on DualSense |
+| `options` | `macro:+super ~5 +alt ~5 +enter ~11 -super ~5 -alt ~5 -enter ~5 "cd projects" +enter ~5 -enter ~5 "omp" +enter ~5 -enter` | `""` | omp: tmux terminal, `cd projects`, `omp` |
+| `l1` | `workspace:prev:1-5` | `previous-window` | classic: tmux |
+| `r1` | `workspace:next:1-5` | `next-window` | classic: tmux |
+| `l2` | `super+alt+space` | `hold:ctrl+super` | omp: Omarchy menu; classic: push-to-talk hold |
+| `r2` | `super+space` | `kill-window` | omp: app launcher; classic: tmux |
+| `l2_full` | `""` | `""` | L2 pressed to ≥ 250/255; re-arms below 230 |
+| `r2_full` | `""` | `""` | R2 pressed to ≥ 250/255; re-arms below 230 |
+| `l3` | `macro:+alt ~5 +a ~17 -alt ~5 -a` | `launcher:godspeed` | classic: types `\| godspeed` + Enter |
+| `l3_long` | `macro:+super ~5 +a ~5 -super ~5 -a ~17 +super ~5 +c ~5 -super ~5 -c` | — | omp: Super+A, then Super+C (copy) |
+| `r3` | `macro:+shift ~5 +alt ~17 -shift ~5 -alt` | `ctrl+u` | |
+| `r3_long` | `macro:+super ~5 +v ~5 -super ~5 -v ~17 +enter ~5 -enter` | — | omp: Super+V (paste), then Enter |
+| `ps` | `profile:next` | `profile:next` | |
+| `touchpad` | `mouse:left` | `new-window -c ~` | physical pad click; omp: left click on release |
+| `touchpad_long` | `macro:+contextmenu ~5 -contextmenu` | — | omp: pad clicked and held 750 ms = context menu |
+| `mute` | `""` | `""` | mapping it starts the hidraw reader |
+| `dpad_up` | `repeat:up` | `repeat:up` | |
+| `dpad_down` | `repeat:down` | `repeat:down` | |
+| `dpad_left` | `repeat:left` | `repeat:left` | |
+| `dpad_right` | `repeat:right` | `repeat:right` | |
+
+Omarchy bindings the omp map relies on: Super+Space app launcher,
+Super+Alt+Space Omarchy menu, Super+Alt+Enter tmux terminal, Super+C/V
+universal copy/paste.
+
+### Long press
+
+Every button also takes a `<button>_long` key (`cross_long`, `l3_long`,
+`touchpad_long`, `dpad_up_long`, …; default `""`), and top-level
+`long_press_ms = 750` sets the threshold. When a button has a `_long`
+action:
+
+- released before `long_press_ms` → its normal action fires **on release**;
+- held to `long_press_ms` → the `_long` action fires once, while still held;
+  releasing afterwards does nothing.
+
+Buttons without `_long` keep firing on press. A `_long` key on a button
+whose action is `hold:` or `repeat:` is ignored with a warning. With the omp
+map, a quick click on the touchpad is a left click (on release) and holding
+the click for 750 ms opens the context menu.
+
+### Touchpad
+
+The touchpad moves the cursor like a Magic Trackpad: `[touchpad]
+acceleration = true` (Linux default, with `sensitivity = 1.0`) scales each
+movement by its speed — slow, small moves are precise (about 0.35 px per pad
+unit; the pad is ~33 units/mm), fast flicks travel far (about 1.6 px per
+unit), with a smooth curve in between. Speed is measured from the real time
+between touch frames and smoothed, sub-pixel motion is accumulated so
+nothing is lost and the cursor does not jitter, and the first frame of a new
+touch never moves the cursor. `acceleration = false` gives the old linear
+motion (`raw × sensitivity`; Windows default `sensitivity = 10.0`).
 
 ### Profiles
 
-- `profiles = 4` (top-level key, 1..5) sets how many profiles PS cycles
+- `profiles = 2` (top-level key, 1..5) sets how many profiles PS cycles
   through. `[buttons]` is P1; `[profile_1]` .. `[profile_4]` are P2 .. P5 and
-  take the same keys. A profile table that is absent uses the built-in
-  defaults; keys missing from a present table also take the built-in
-  defaults, not the values from `[buttons]`.
+  take the same keys. On Linux the built-in P1 is the omp map and every other
+  profile is the classic map: an absent `[profile_N]` table is the classic
+  map, and keys missing from a present `[profile_N]` take the classic value,
+  not the value from `[buttons]`. Keys missing from `[buttons]` take the omp
+  value.
 - The five white player dots show the active profile — masks P1..P5 =
   `0x04`, `0x0A`, `0x1B`, `0x1F`, `0x15`. The dots are on/off only.
 - `profile_lightbar = [[r, g, b], …]` (top-level, P1 first) colours the
@@ -667,14 +732,43 @@ heavy motor, right = light motor, each 0–255, for `<ms>` milliseconds.
 
 ### Full config reference
 
-All keys with their defaults (`~/.config/ds4cc/config.toml`; every key is
-optional). Top-level keys must stay above the first `[table]`.
+All keys with their Linux defaults (`~/.config/ds4cc/config.toml`; every key
+is optional). Top-level keys must stay above the first `[table]`. This is
+`packaging/linux/config.toml` uncommented.
 
 ```toml
-profiles = 4                    # 1..5
+profiles      = 2               # 1..5
+long_press_ms = 750             # hold time that triggers a _long action
 profile_lightbar = []           # e.g. [[255, 140, 0], [0, 120, 255]]
 
-[buttons]                       # P1
+[buttons]                       # P1 "omp" (Omarchy)
+cross      = "macro:+enter ~15 -enter"
+circle     = "macro:+escape ~15 -escape"
+triangle   = "macro:\"/switch\" +enter ~15 -enter"
+square     = "macro:\"/restart\" +enter ~15 -enter"
+share      = "macro:\"/export\" +enter ~15 -enter"
+options    = "macro:+super ~5 +alt ~5 +enter ~11 -super ~5 -alt ~5 -enter ~5 \"cd projects\" +enter ~5 -enter ~5 \"omp\" +enter ~5 -enter"
+l1         = "workspace:prev:1-5"
+r1         = "workspace:next:1-5"
+l2         = "super+alt+space"
+r2         = "super+space"
+l2_full    = ""
+r2_full    = ""
+l3         = "macro:+alt ~5 +a ~17 -alt ~5 -a"
+l3_long    = "macro:+super ~5 +a ~5 -super ~5 -a ~17 +super ~5 +c ~5 -super ~5 -c"
+r3         = "macro:+shift ~5 +alt ~17 -shift ~5 -alt"
+r3_long    = "macro:+super ~5 +v ~5 -super ~5 -v ~17 +enter ~5 -enter"
+ps         = "profile:next"
+touchpad      = "mouse:left"
+touchpad_long = "macro:+contextmenu ~5 -contextmenu"
+mute       = ""
+dpad_up    = "repeat:up"
+dpad_down  = "repeat:down"
+dpad_left  = "repeat:left"
+dpad_right = "repeat:right"
+# every other <button>_long = ""
+
+[profile_1]                     # P2 classic v3.2.0 (also [profile_2] .. [profile_4]); same keys as [buttons]
 cross      = "enter"
 circle     = "escape"
 square     = "new-window"
@@ -696,10 +790,6 @@ dpad_up    = "repeat:up"
 dpad_down  = "repeat:down"
 dpad_left  = "repeat:left"
 dpad_right = "repeat:right"
-
-[profile_1]                     # P2 (also [profile_2] .. [profile_4]); same keys as [buttons]
-cross = "hypr:workspace 1"
-ps    = "profile:next"
 
 [launchers.godspeed]            # built in; define more as [launchers.<name>]
 text  = "| godspeed"
@@ -726,9 +816,10 @@ enabled     = true
 sensitivity = 7.0
 dead_zone   = 6
 
-[touchpad]                      # touchpad = fast cursor
-enabled     = true
-sensitivity = 10.0
+[touchpad]                      # touchpad = cursor, Magic-Trackpad-like feel
+enabled      = true
+sensitivity  = 1.0              # Windows default 10.0
+acceleration = true             # Windows default false (linear)
 
 [scroll]                        # right stick = scroll
 dead_zone   = 20
@@ -743,8 +834,7 @@ prefix      = "Ctrl+B"
 app_command = ""
 ```
 
-`[profile_1]` above is an example, not a default. After editing, pick
-*Reload config* in the tray.
+After editing, pick *Reload config* in the tray.
 
 ### Tray (waybar)
 
@@ -810,6 +900,9 @@ but if `enabled = true` the daemon logs a warning and ignores it.
 |---|:---:|:---:|
 | Button → key combo mapping | ✓ | ✓ (evdev/uinput, active xkb layout) |
 | D-pad hold-repeat, chords | ✓ | ✓ |
+| Macros (`macro:`), long press (`<button>_long`) | ✓ | ✓ |
+| Workspace cycling (`workspace:`) | ✗ | ✓ (Hyprland) |
+| Touchpad acceleration | opt-in (`acceleration = true`) | ✓ (default) |
 | Mouse via touchpad / left stick, scroll | ✓ | ✓ |
 | tmux keybind auto-detect | ✓ (via WSL) | ✓ (native) |
 | Claude Code keybindings detect | ✓ | ✓ (native) |

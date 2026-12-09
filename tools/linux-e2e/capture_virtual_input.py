@@ -5,10 +5,12 @@ Waits for the daemon's uinput device (`ds4cc-virtual-input` by default),
 grabs it exclusively (EVIOCGRAB) so the compositor never sees the events,
 and prints one JSON object per event:
 
-    {"t": 81234.5678, "type": "EV_KEY", "code": "KEY_LEFTCTRL", "value": 1}
+    {"t": 81234.5678, "kt": 1765300000.123456, "type": "EV_KEY", "code": "KEY_LEFTCTRL", "value": 1}
 
-`t` is CLOCK_MONOTONIC seconds (comparable across processes). Stops after
-`--seconds` or `--max-events`, whichever comes first.
+`t` is CLOCK_MONOTONIC seconds at read time (comparable across processes);
+`kt` is the kernel's event timestamp (exact gaps between injected events,
+free of reader scheduling jitter). Stops after `--seconds` or
+`--max-events`, whichever comes first.
 """
 
 import argparse
@@ -69,6 +71,7 @@ def main():
                 seen += 1
                 print(json.dumps({
                     "t": round(time.monotonic(), 4),
+                    "kt": ev.timestamp(),
                     "type": ecodes.EV.get(ev.type, ev.type),
                     "code": code_name(ev.type, ev.code),
                     "value": ev.value,
