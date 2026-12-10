@@ -754,6 +754,7 @@ kbd {
 .chips a {
   display: inline-flex;
   align-items: center;
+  column-gap: 1ch; /* flex items drop the spaces between <code> and text */
   min-height: 36px;
   padding: 0 0.8rem;
   font-family: var(--mono);
