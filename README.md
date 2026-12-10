@@ -85,11 +85,16 @@ The runtime is disabled by default and cannot consume legacy controls unless
 
 **Linux (Arch / Omarchy first; Ubuntu kept)**
 
+Download `ds4cc-<version>-linux-x86_64.tar.gz` from the
+[latest release](https://github.com/VeigaPunk/omegaG/releases/latest), then:
+
 ```bash
-cargo build --release
-packaging/linux/install.sh   # asks for sudo only when something changes
+tar -xzf ds4cc-*-linux-x86_64.tar.gz && cd ds4cc-*-linux-x86_64
+./install.sh                 # asks for sudo only when something changes
 systemctl --user start ds4cc # or log in again
 ```
+
+Or build it yourself: `cargo build --release && packaging/linux/install.sh`.
 
 Keybinds are detected automatically on launch (one probe — native on Linux, WSL on Windows). Everything is configurable via `config.toml` (`%APPDATA%\ds4cc` on Windows, `~/.config/ds4cc` on Linux), but defaults work out of the box. Linux specifics: [Linux details](#linux-details).
 
@@ -155,7 +160,7 @@ PS switches to the classic map on Linux; on Windows it is the default.
 | L3 | `launcher:godspeed` | types `\| godspeed`, then Enter |
 | R3 | `ctrl+u` | clear line |
 | Share / Options | *(empty)* | unmapped |
-| Touchpad press | `new-window -c ~` | tmux: new window in your home directory; set it to `""` for a left click |
+| Touchpad press | `new-window -c ~` | tmux: new window (sends the key your tmux binds to `new-window -c ~`, else the default new-window key); set it to `""` for a left click |
 | D-pad | `repeat:up` … `repeat:right` | arrow keys, repeating while held |
 | PS | `profile:next` | next profile |
 | Mute | — | Windows: toggles the system microphone (DualSense only) |
@@ -390,7 +395,11 @@ On Linux the tray is a StatusNotifierItem with its own menu — see
 | DualSense | ✓ | ✓ |
 | DualShock 4 | ✓ | ✓ |
 
-USB takes priority; Bluetooth is the automatic fallback. DS4 defaults to stick-mouse mode (no touchpad coordinate parsing).
+USB takes priority; Bluetooth is the automatic fallback. On Windows, DS4 defaults to stick-mouse mode (no touchpad coordinate parsing).
+
+On Linux, 3.3.0 was verified with a DualSense over USB. Bluetooth and the
+DualShock 4 use the same kernel driver path and are recognised, but were not
+tested on hardware; see [Limits and not verified](#limits-and-not-verified).
 
 ## Requirements
 
@@ -411,6 +420,8 @@ Download **DS4CC-Setup.exe** from [Releases](https://github.com/VeigaPunk/DS4CC/
 - Auto-start is **off by default** (opt-in checkbox)
 
 ### Linux — install script
+
+From the release tarball (`./install.sh` inside it) or from a checkout:
 
 ```bash
 cargo build --release

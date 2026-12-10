@@ -896,7 +896,7 @@
 </tbody>
 </table>
 </div>
-<p>Outside the dead zone, normalized deflection <span class="math"><var>a</var></span> produces <span class="math">sign(<var>a</var>)&#8201;·&#8201;|<var>a</var>|<sup>1.7</sup></span>, multiplied by sensitivity. The exponent makes the middle of the range deliberately slow for precision, with faster motion near full deflection. Fractional pixels accumulate rather than disappearing.</p>
+<p>Outside the dead zone, the deflection is normalized to 0–1 and raised to the power 1.7 (keeping its direction), then multiplied by sensitivity. The exponent makes the middle of the range deliberately slow for precision, with faster motion near full deflection. Fractional pixels accumulate rather than disappearing.</p>
 <div class="code">
 <div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
 <pre tabindex="0"><code><span class="t">[stick_mouse]</span>

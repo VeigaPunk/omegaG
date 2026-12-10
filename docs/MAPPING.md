@@ -157,7 +157,7 @@ Linux ships `profiles = 2`; P2 uses the following classic v3.2.0 values. A tmux 
 | `l2` | `hold:ctrl+super` | Ctrl+Super held while L2 is held, for push-to-talk style applications. |
 | `r2` | `kill-window` | Tmux prefix, then the key bound to `kill-window` (normally Shift+7, `&`). |
 | `l2_full`, `r2_full` | `""` | Unmapped. |
-| `l3` | `launcher:godspeed` | Type the built-in text `| godspeed`, then Enter. |
+| `l3` | `launcher:godspeed` | Type the built-in text `\| godspeed`, then Enter. |
 | `r3` | `ctrl+u` | Ctrl+U, typically clear the terminal input line. |
 | `touchpad` | `new-window -c ~` | Tmux prefix, then the detected or built-in window key. With no detected binding this is prefix+`c`; the `~` argument is not independently sent to tmux. |
 | `ps` | `profile:next` | Cycle profiles. |
@@ -571,7 +571,7 @@ Names are ASCII case-insensitive in `+` combos and ordinary named-key notation. 
 | Escaped character | `\;` produces the semicolon key; a leading backslash is removed before combo parsing. |
 | Ordinary named punctuation | `semicolon`/`VK_OEM_1` (`;`), `leftbracket`/`VK_OEM_4` (`[`), `rightbracket`/`VK_OEM_6` (`]`), `backslash`/`VK_OEM_5` (`\`), `quote`/`VK_OEM_7` (`'`), `slash`/`VK_OEM_2` (`/`), `minus`/`VK_OEM_MINUS` (`-`), `equals`/`VK_OEM_PLUS` (`=`), `comma`/`VK_OEM_COMMA` (`,`), `period`/`VK_OEM_PERIOD` (`.`), `backtick`/`VK_OEM_3` (`` ` ``). |
 | Unshifted character | `a`–`z`, `0`–`9`, and `; [ ] \ ' / - = , .` and `` ` `` produce that key. VK codes `VK_0`–`VK_9` and `VK_A`–`VK_Z` are also accepted. A literal space as a whole combo is Space. |
-| Uppercase or shifted US character | `A` becomes Shift+A; `&` becomes Shift+7; likewise `! @ # $ % ^ * ( ) { } | : " < > ? _ + ~`. |
+| Uppercase or shifted US character | `A` becomes Shift+A; `&` becomes Shift+7; likewise `! @ # $ % ^ * ( ) { } \| : " < > ? _ + ~`. |
 | Windows name | `VK_RETURN`, `VK_OEM_1`, etc., case-insensitive. The complete accepted set is the `VK_*` alternative listed in the tables above. |
 | Raw Windows VK code | `vk:0x5B` (hex) or `vk:91` (decimal). Only numeric codes represented by omegaG's portable key table resolve. |
 
@@ -704,7 +704,7 @@ acceleration = true
 | `sensitivity` | `7.0` | Maximum nominal pixels per input frame at full deflection after the precision curve. Higher is faster. |
 | `dead_zone` | `6` | Stick-axis units around center (0–255 reports, nominally centered at 128). Each axis with `abs(value-128) < 6` is zeroed. |
 
-Outside the dead zone, normalized deflection \(a\) produces \(\operatorname{sign}(a)\,|a|^{1.7}\), multiplied by sensitivity. The exponent makes the middle of the range deliberately slow for precision, with faster motion near full deflection. Fractional pixels accumulate rather than disappearing.
+Outside the dead zone, the deflection is normalized to 0–1 and raised to the power 1.7 (keeping its direction), then multiplied by sensitivity. The exponent makes the middle of the range deliberately slow for precision, with faster motion near full deflection. Fractional pixels accumulate rather than disappearing.
 
 ```toml
 [stick_mouse]
