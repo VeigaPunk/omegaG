@@ -8,6 +8,7 @@ on:
     branches: [master, main]
     paths:
       - 'website/**'
+      - 'docs/MAPPING.md'
       - '.github/workflows/website-static-release.yml'
   workflow_dispatch:
 
@@ -33,10 +34,7 @@ jobs:
 
       - name: Stage package
         run: |
-          mkdir -p dist/website-static
-          cp website/index.html website/style.css website/main.js dist/website-static/
-          cp -a website/assets dist/website-static/assets
-          [[ -f website/robots.txt ]] && cp website/robots.txt dist/website-static/
+          bash website/stage.sh dist/website-static
           echo "${GITHUB_SHA}" > dist/website-static/.build-id
           (cd dist && zip -qr ../omegaG-website-static.zip website-static)
           ls -la omegaG-website-static.zip
@@ -56,7 +54,7 @@ jobs:
 
             ```
             unzip omegaG-website-static.zip
-            # upload website-static/*  (index.html, style.css, main.js, assets/)
+            # upload website-static/*  (index.html, mapping.html, style.css, main.js, assets/, …)
             ```
 
             Do not upload `website/tools/`.

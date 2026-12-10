@@ -12,6 +12,7 @@ on:
     branches: [master, main]
     paths:
       - 'website/**'
+      - 'docs/MAPPING.md'
       - '.github/workflows/pages-website.yml'
   workflow_dispatch:
 
@@ -42,12 +43,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Stage site root (no tools/)
         run: |
-          mkdir -p _site
-          cp website/index.html website/style.css website/main.js _site/
-          cp -a website/assets _site/assets
-          # robots + nojekyll so branch/Actions Pages serve crawler policy and skip Jekyll
-          [[ -f website/robots.txt ]] && cp website/robots.txt _site/
-          touch _site/.nojekyll
+          # One shipped-file list for every publisher: pages, assets, robots, sitemap, manifest, .nojekyll
+          bash website/stage.sh _site
           printf '%s\n' 'website checks staged' > _site/.build-id
           echo "${GITHUB_SHA}" >> _site/.build-id
       - uses: actions/upload-artifact@v4

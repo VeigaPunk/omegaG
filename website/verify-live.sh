@@ -1,27 +1,42 @@
 #!/usr/bin/env bash
-# Compare live marketing hosts against accuracy fingerprints from website/.
+# Compare live hosts against accuracy fingerprints from website/.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-need=(
-  'Windows-only lightbar feedback'
+
+# index.html: the 3.3.0 release, the omp map, the way into the guide.
+need_index=(
+  'v3.3.0 — the Linux rebuild'
+  'ds4cc-3.3.0-linux-x86_64.tar.gz'
+  'https://github.com/VeigaPunk/omegaG/releases/tag/v3.3.0'
+  'Linux default map · profile 1'
+  'Classic map — Linux P2 and Windows'
+  'href="mapping.html"'
+  'Windows installer (upstream)'
   'Upstream DS4CC releases'
   'Package and binary name remain'
-  'Windows installer (upstream)'
-  'launcher:'
-  'No default button is pre-wired to a launcher'
+)
+# mapping.html: the generated guide.
+need_guide=(
+  'Your first mapping in 60 seconds'
+  'id="linux-p1-omp"'
+  'id="action-grammar-reference"'
+  'id="key-names"'
+  'id="troubleshooting"'
+  'id="windows-vs-linux"'
 )
 
 check_url() {
   local name="$1" url="$2"
+  shift 2
   local body
   body="$(curl -fsSL "$url" 2>/dev/null || true)"
   if [[ -z "$body" ]]; then
     echo "FAIL  $name  (fetch empty/error)  $url"
     return 1
   fi
-  local miss=0
-  for s in "${need[@]}"; do
-    if ! grep -Fq "$s" <<<"$body"; then
+  local miss=0 s
+  for s in "$@"; do
+    if ! grep -Fq -- "$s" <<<"$body"; then
       echo "  miss: $s"
       miss=1
     fi
@@ -34,8 +49,12 @@ check_url() {
   return 1
 }
 
-echo "Fingerprints from $ROOT/website/index.html must appear on live hosts."
-ec=0
+check_site() {
+  local name="$1" base="$2" ok=0   # optional $3: index file name, for hosts without directory indexes
+  check_url "$name" "${base}${3:-}" "${need_index[@]}" || ok=1
+  check_url "$name mapping.html" "${base}mapping.html" "${need_guide[@]}" || ok=1
+  return "$ok"
+}
 
 check_http() {
   local name="$1" url="$2"
@@ -49,12 +68,17 @@ check_http() {
   return 1
 }
 
+echo "Fingerprints from $ROOT/website/ must appear on live hosts."
+ec=0
+
 # Primary public accurate host (VeigaPunk mirror)
-check_url "veigapunk.github.io" "https://veigapunk.github.io/omegag-site/" || ec=1
+check_site "veigapunk.github.io" "https://veigapunk.github.io/omegag-site/" || ec=1
 check_http "veigapunk robots.txt" "https://veigapunk.github.io/omegag-site/robots.txt" || ec=1
-check_url "gh-pages raw (org)" "https://raw.githubusercontent.com/vgpnk-holdings-llc/omegaG/gh-pages/index.html" || ec=1
-check_url "org github.io" "https://vgpnk-holdings-llc.github.io/omegaG/" || ec=1
+check_site "gh-pages raw (org)" "https://raw.githubusercontent.com/vgpnk-holdings-llc/omegaG/gh-pages/" index.html || ec=1
+check_site "org github.io" "https://vgpnk-holdings-llc.github.io/omegaG/" || ec=1
 check_http "org robots.txt" "https://vgpnk-holdings-llc.github.io/omegaG/robots.txt" || ec=1
+# Soft-fail: ds4cc.com deploys from VeigaPunk/ds4cc-marketplace (website/sync-ds4cc.sh), on its own schedule.
+check_site "ds4cc.com (separate deploy)" "https://ds4cc.com/omegag/" || true
 # Soft-fail lagging proto host
-check_url "kimi.page (may lag)" "https://ds4cc-proto.kimi.page/" || true
+check_site "kimi.page (may lag)" "https://ds4cc-proto.kimi.page/" || true
 exit "$ec"

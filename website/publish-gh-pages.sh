@@ -7,20 +7,14 @@ cd "$ROOT"
 node website/checks.mjs
 
 STAGE="$(mktemp -d)"
-trap 'rm -rf "$STAGE"' EXIT
-cp website/index.html website/style.css website/main.js "$STAGE/"
-cp -a website/assets "$STAGE/assets"
-[[ -f website/robots.txt ]] && cp website/robots.txt "$STAGE/"
-[[ -f website/sitemap.xml ]] && cp website/sitemap.xml "$STAGE/"
-[[ -f website/site.webmanifest ]] && cp website/site.webmanifest "$STAGE/"
-touch "$STAGE/.nojekyll"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$STAGE" "$WORK"' EXIT
+bash website/stage.sh "$STAGE"
 {
   git rev-parse HEAD
   date -u +%Y-%m-%dT%H:%M:%SZ
 } >"$STAGE/.build-id"
 
-WORK="$(mktemp -d)"
-trap 'rm -rf "$STAGE" "$WORK"' EXIT
 git clone --depth 1 -b gh-pages "git@github.com:vgpnk-holdings-llc/omegaG.git" "$WORK/repo" \
   || git clone --depth 1 "git@github.com:vgpnk-holdings-llc/omegaG.git" "$WORK/repo"
 

@@ -1,46 +1,59 @@
-# Deploy the omegaG marketing site
+# Deploy the omegaG site
 
-Source of truth: this directory (`website/`).
+Source of truth: this directory (`website/`). Two pages:
 
-## Status — MISSION CLOSED (accuracy)
+| Page | File | Built from |
+|------|------|------------|
+| Product page — the omp button map, install, specs | `index.html` | hand-written |
+| Mapping guide | `mapping.html` | generated from `docs/MAPPING.md` by `tools/build-mapping.mjs` |
 
-| Surface | Status |
-|---------|--------|
-| **https://veigapunk.github.io/omegag-site/** | **LIVE · accurate** ([VeigaPunk/omegag-site](https://github.com/VeigaPunk/omegag-site)) |
-| **https://vgpnk-holdings-llc.github.io/omegaG/** | **LIVE · accurate** (branch `gh-pages` / root) |
+## Surfaces
+
+| Surface | Published by |
+|---------|--------------|
+| **https://ds4cc.com/omegag/** (the omegaG tab of ds4cc.com) | `website/sync-ds4cc.sh` into [VeigaPunk/ds4cc-marketplace](https://github.com/VeigaPunk/ds4cc-marketplace) `omegag/`, then that repository's own Pages deploy |
+| https://veigapunk.github.io/omegag-site/ | `publish-omegag-site.sh` ([VeigaPunk/omegag-site](https://github.com/VeigaPunk/omegag-site)) |
+| https://vgpnk-holdings-llc.github.io/omegaG/ | `publish-gh-pages.sh` / CI → branch `gh-pages` |
+| Release `website-static` zip | CI, for kimi/SFTP |
+| https://ds4cc-proto.kimi.page/ | manual upload; may lag |
 | https://veigapunk.github.io/ | **Plazir** (separate) — do not overwrite |
-| Git `website/` on `master` | Source of truth; `node website/checks.mjs` pass |
-| Org `gh-pages` branch | Synced via `publish-gh-pages.sh` / CI |
-| Release `website-static` zip | In sync with master index (for kimi/SFTP) |
-| https://ds4cc-proto.kimi.page/ | Optional lag — not the accuracy gate |
 
-Canonical / OG → `veigapunk.github.io/omegag-site/`.
+Canonical / OG in the source → `veigapunk.github.io/omegag-site/`. `sync-ds4cc.sh` rewrites them to `ds4cc.com/omegag/` for that copy.
 
 ```bash
-node website/checks.mjs && bash website/verify-live.sh && bash website/publish-all.sh
+node website/checks.mjs && bash website/publish-all.sh   # publishes, then runs verify-live.sh
 ```
 
 ## Pre-flight
 
 ```bash
-node website/checks.mjs   # must print: website checks: pass
+node website/tools/build-mapping.mjs   # after any change to docs/MAPPING.md
+node website/checks.mjs                # must print: website checks: pass
 ```
 
-Upload **only**:
+`checks.mjs` fails when `mapping.html` is stale relative to `docs/MAPPING.md`, when the button map on the product page disagrees with the guide, or when a page would load anything from another host.
 
-- `index.html`
-- `style.css`
-- `main.js`
+The shipped files are listed once, in `website/stage.sh`:
+
+- `index.html`, `mapping.html`
+- `style.css`, `main.js`
+- `robots.txt`, `sitemap.xml`, `site.webmanifest`
 - `assets/*`
 
-Do **not** upload `website/tools/`, `node_modules`, or repo docs.
+Every publisher and workflow stages through that script (`Dockerfile` repeats the list; `checks.mjs` keeps it equal). Do **not** upload `website/tools/`, `node_modules`, or repo docs.
+
+### ds4cc.com
+
+```bash
+website/sync-ds4cc.sh /path/to/ds4cc-marketplace/omegag
+```
+
+Runs the checks, then replaces that directory with the staged site: `<base href="/omegag/">` in both pages, canonical / Open Graph / Twitter URLs on `https://ds4cc.com/omegag/`, the directory's `robots.txt`, `.nojekyll` and `README.md`. Files the site no longer ships are deleted, and `mapping.html` is added to the marketplace's root `sitemap.xml`. Idempotent; it commits and pushes nothing — review the diff and commit in the marketplace repository.
 
 ### Local package for kimi / SFTP
 
 ```bash
-mkdir -p dist/website-static
-cp website/index.html website/style.css website/main.js dist/website-static/
-cp -a website/assets dist/website-static/assets
+bash website/stage.sh dist/website-static
 (cd dist && tar -czf omegaG-website-static.tgz website-static)
 # → dist/omegaG-website-static.tgz  (gitignored)
 ```
@@ -78,13 +91,7 @@ DO API token works, but create-app returns **`GitHub user not authenticated`**. 
 1. Open the project that owns `ds4cc-proto.kimi.page`.
 2. Replace site files with the tree above from git `website/`.
 3. Publish / rebuild.
-4. Hard-refresh; confirm HTML contains:
-   - `Windows-only lightbar feedback`
-   - `Upstream DS4CC releases`
-   - `Package and binary name remain`
-   - hero asset is omegaG badge (not CLAUDE)
-
-`og:url` / `og:image` / `canonical` currently point at this host so social cards work after redeploy.
+4. Hard-refresh, then run `bash website/verify-live.sh`: the `kimi.page` lines must say `PASS` for both `index.html` and `mapping.html`.
 
 ---
 
