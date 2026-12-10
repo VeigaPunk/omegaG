@@ -76,7 +76,7 @@ function tex(src) {
     const rest = src.slice(i);
     let m;
     if ((m = /^\\operatorname\{([a-z]+)\}/.exec(rest))) { out += m[1]; i += m[0].length; continue; }
-    if (rest.startsWith('\\,')) { out += '&#8201;·&#8201;'; i += 2; continue; }
+    if (rest.startsWith('\\,')) { out += ' · '; i += 2; continue; }
     if ((m = /^\^\{([0-9.]+)\}/.exec(rest))) { out += `<sup>${m[1]}</sup>`; i += m[0].length; continue; }
     if (src[i] === '\\') throw new Error(`unsupported TeX in \\(${src}\\)`);
     out += /[a-z]/.test(src[i]) ? `<var>${src[i]}</var>` : esc(src[i]);
@@ -416,6 +416,7 @@ export function renderMappingPage(md) {
   <link rel="icon" type="image/x-icon" href="assets/favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
   <link rel="manifest" href="site.webmanifest">
+  <link rel="preload" href="assets/fonts/JetBrainsMonoNLNerdFontMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
   <script>document.documentElement.className = 'js';</script>
   <link rel="stylesheet" href="style.css">
 </head>

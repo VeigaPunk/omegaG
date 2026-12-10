@@ -31,14 +31,24 @@ node website/tools/build-mapping.mjs   # after any change to docs/MAPPING.md
 node website/checks.mjs                # must print: website checks: pass
 ```
 
-`checks.mjs` fails when `mapping.html` is stale relative to `docs/MAPPING.md`, when the button map on the product page disagrees with the guide, or when a page would load anything from another host.
+`checks.mjs` fails when `mapping.html` is stale relative to `docs/MAPPING.md`, when the button map on the product page disagrees with the guide, when a page would load anything from another host, or when a page uses a character the shipped font has no glyph for.
+
+### Font
+
+Both pages are set in **JetBrainsMonoNL Nerd Font Mono**, self-hosted: `assets/fonts/*.woff2` are subsets of the official Nerd Fonts build, with its licence beside them in `assets/fonts/OFL.txt`. A visitor who has the font installed uses that copy; everyone else downloads the subsets.
+
+```bash
+node website/tools/build-fonts.mjs     # when checks.mjs reports a missing character
+```
+
+The subset is a fixed base range plus every character in `index.html`, `mapping.html`, `style.css` and `main.js`. Rebuilding needs the Nerd Fonts TTFs in `/usr/share/fonts/TTF` (Arch: `ttf-jetbrains-mono-nerd`; elsewhere set `NERD_FONT_DIR` and `NERD_FONT_LICENCE`) and fontTools' `pyftsubset` with brotli. The checks themselves need only Node.
 
 The shipped files are listed once, in `website/stage.sh`:
 
 - `index.html`, `mapping.html`
 - `style.css`, `main.js`
 - `robots.txt`, `sitemap.xml`, `site.webmanifest`
-- `assets/*`
+- `assets/*` (images, and `assets/fonts/` with the WOFF2 files and `OFL.txt`)
 
 Every publisher and workflow stages through that script (`Dockerfile` repeats the list; `checks.mjs` keeps it equal). Do **not** upload `website/tools/`, `node_modules`, or repo docs.
 

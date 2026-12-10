@@ -6,6 +6,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { SOURCE, buildMappingPage, inline, splitRow } from './tools/build-mapping.mjs';
+import { FAMILY, FACES, FONT_DIR, faceFile, readFont, missingFrom, siteCodepoints } from './tools/build-fonts.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.dirname(root);
@@ -192,7 +193,12 @@ for (const [name, page] of Object.entries(pages)) {
     if (/\s(?:src|href)="\//.test(tag)) assert.fail(`${name}: root-absolute URL breaks path-hosted copies: ${tag}`);
   }
   assert.doesNotMatch(page, /<base\b/i, `${name}: <base> is added per host by the publish scripts`);
-  assert.doesNotMatch(page, /rel="(?:preconnect|dns-prefetch|preload|prefetch|modulepreload)"/, `${name}: resource hints open connections`);
+  assert.doesNotMatch(page, /rel="(?:preconnect|dns-prefetch|prefetch|modulepreload)"/, `${name}: resource hints open connections`);
+  assert.deepEqual([...page.matchAll(/<link rel="preload"[^>]*>/g)].map(m => m[0]),
+    [`<link rel="preload" href="assets/fonts/${faceFile(FACES[0])}" as="font" type="font/woff2" crossorigin>`],
+    `${name}: the one preload is the regular weight of the self-hosted font`);
+  assert.ok(page.indexOf('<link rel="preload"') < page.indexOf('<link rel="stylesheet"'), `${name}: preload the font before the stylesheet asks for it`);
+  assert.doesNotMatch(page, /font-family/, `${name}: fonts are set in style.css only, SVG text included`);
   // Two scripts only: the one-line flag in <head> (before the stylesheet, so JS-only controls never shift the layout) and main.js.
   assert.deepEqual([...page.matchAll(/<script(?! type="application\/ld\+json")[^>]*>[^<]*<\/script>/g)].map(m => m[0]),
     ["<script>document.documentElement.className = 'js';</script>", '<script src="main.js"></script>'], `${name}: unexpected script`);
@@ -206,13 +212,69 @@ for (const [name, page] of Object.entries(pages)) {
     for (const ref of set.split(',').map(s => s.trim().split(/\s+/)[0])) assert.ok(fs.existsSync(path.join(root, ref)), `${name}: missing srcset reference ${ref}`);
   }
 }
-assert.doesNotMatch(css, /@import|url\(/, 'style.css must not load anything');
+assert.doesNotMatch(css, /@import/, 'style.css must not load other stylesheets');
+assert.deepEqual([...css.matchAll(/url\(([^)]*)\)/g)].map(m => m[1]), FACES.map(face => `"assets/fonts/${faceFile(face)}"`),
+  'style.css may load the self-hosted font files, by relative URL, and nothing else');
+assert.doesNotMatch(html + guide + css + js, /fonts\.googleapis|fonts\.gstatic|typekit|fonts\.bunny|jsdelivr|unpkg|cdnjs/, 'no font or script CDN');
 assert.doesNotMatch(js, /\bfetch\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|\bimport\(/, 'main.js must not make requests');
 const manifest = JSON.parse(read('site.webmanifest'));
 for (const icon of manifest.icons) assert.ok(fs.existsSync(path.join(root, icon.src)), `manifest icon missing: ${icon.src}`);
 // Every shipped asset is used; publishers copy assets/ whole.
 const referenced = html + guide + css + JSON.stringify(manifest);
 for (const file of fs.readdirSync(path.join(root, 'assets'))) assert.ok(referenced.includes(`assets/${file}`), `unreferenced asset would ship: assets/${file}`);
+
+/* ---------- the font: JetBrainsMonoNL Nerd Font Mono, self-hosted, for all text ---------- */
+assert.equal(FAMILY, 'JetBrainsMonoNL Nerd Font Mono');
+assert.deepEqual(fs.readdirSync(FONT_DIR).sort(), [...FACES.map(faceFile), 'OFL.txt'].sort(), 'assets/fonts holds the shipped faces and their licence, nothing else');
+const licence = read('assets/fonts/OFL.txt');
+assert.match(licence, /SIL OPEN FONT LICENSE Version 1\.1/, 'the OFL text must ship beside the font files');
+assert.match(licence, /Copyright 2020 The JetBrains Mono Project Authors/);
+
+const fontFaces = [...css.matchAll(/@font-face\s*\{([^}]*)\}/g)].map(m => m[1]);
+const siteFaces = fontFaces.filter(rule => rule.includes(`font-family: "${FAMILY}";`));
+assert.equal(siteFaces.length, FACES.length, 'one @font-face per shipped weight');
+const usedCharacters = siteCodepoints();
+for (const face of FACES) {
+  const file = faceFile(face);
+  const rule = siteFaces.find(r => r.includes(`font-weight: ${face.weight};`));
+  assert.ok(rule, `no @font-face for weight ${face.weight}`);
+  assert.match(rule, /font-style: normal;/);
+  assert.match(rule, /font-display: swap;/);
+  // An installed copy first, then the self-hosted file.
+  assert.match(/src:([^;]*);/.exec(rule)[1].replace(/\s+/g, ' '),
+    new RegExp(`^ local\\("JetBrainsMonoNL [^"]+"\\)(, local\\("JetBrainsMonoNL[^"]+"\\))+, url\\("assets/fonts/${file.replace(/\./g, '\\.')}"\\) format\\("woff2"\\)$`),
+    `${file}: src must be local() names, then the WOFF2`);
+  // The shipped binary is that family and weight, and has a glyph for every character the site can show.
+  const font = readFont(path.join(FONT_DIR, file));
+  assert.equal(font.family, FAMILY, `${file} is not ${FAMILY}`);
+  assert.equal(font.weight, face.weight, `${file} is weight ${font.weight}`);
+  assert.deepEqual(missingFrom(font.codepoints, usedCharacters), [], `${file} lacks characters the site uses — run: node website/tools/build-fonts.mjs`);
+  assert.ok(font.bytes < 40_000, `${file} is ${font.bytes} bytes: ship the subset, not the full font`);
+}
+assert.match(siteFaces[0], /src:\s*local\("JetBrainsMonoNL Nerd Font Mono"\), local\("JetBrainsMonoNL NFM"\)/);
+// Every other @font-face is a metric-matched system stand-in: local only, never a download.
+const standIns = fontFaces.filter(rule => !siteFaces.includes(rule));
+assert.ok(standIns.length >= 2, 'metric-matched fallback faces missing');
+for (const rule of standIns) {
+  assert.match(rule, /font-family: "omegaG-fallback-[a-z]+";/);
+  assert.match(rule, /ascent-override: [\d.]+%; descent-override: [\d.]+%; line-gap-override: 0%;/);
+}
+// Both type roles resolve to the font, with a monospace fallback chain; nothing names another family.
+assert.match(css, /--font: "JetBrainsMonoNL Nerd Font Mono", ("omegaG-fallback-[a-z]+", )+ui-monospace, monospace;/);
+assert.match(css, /--sans: var\(--font\);/);
+assert.match(css, /--mono: var\(--font\);/);
+assert.match(css, /\nbody \{[^}]*font-family: var\(--sans\);/);
+assert.match(css, /\npre, code, kbd, button, input \{ font-family: inherit; \}/, 'form controls and code must not fall back to the browser monospace');
+for (const [, value] of css.matchAll(/font-family:\s*([^;}]+)/g)) {
+  assert.match(value.trim(), /^(var\(--(sans|mono)\)|inherit|"JetBrainsMonoNL Nerd Font Mono"|"omegaG-fallback-[a-z]+")$/, `style.css names another font: ${value}`);
+}
+// Only shipped weights and styles are asked for, so the browser never synthesises one.
+for (const [, weight] of css.matchAll(/font-weight:\s*([^;}]+)/g)) {
+  assert.ok(FACES.some(face => String(face.weight) === weight.trim()), `font-weight ${weight} has no shipped face`);
+}
+assert.doesNotMatch(css, /font-style:\s*(italic|oblique)/);
+assert.match(css, /\nem, i, var \{ font-style: normal; \}/);
+assert.doesNotMatch(html + guide, /<(cite|dfn|address)\b/, 'italic-by-default element: no italic face is shipped');
 
 /* ---------- head metadata (publishers rewrite this host per surface) ---------- */
 const SITE = 'https://veigapunk.github.io/omegag-site/';
@@ -263,7 +325,10 @@ for (const rel of ['publish-gh-pages.sh', 'publish-omegag-site.sh', 'sync-ds4cc.
 }
 const dockerCopy = /^COPY (.+) \/usr\/share\/nginx\/html\/$/m.exec(read('Dockerfile'))[1].split(' ').sort();
 assert.deepEqual(dockerCopy, [...stage.matchAll(/"\$SRC\/([\w.]+\.\w+)"/g)].map(m => m[1]).sort(), 'Dockerfile and stage.sh ship different files');
+assert.match(stage, /cp -a "\$SRC\/assets" "\$DEST\/assets"/, 'stage.sh must copy assets/ whole, so the fonts and their licence reach every publisher');
+assert.match(read('Dockerfile'), /^COPY assets\/ \/usr\/share\/nginx\/html\/assets\/$/m);
 for (const rel of ['DEPLOY.md', 'verify-live.sh']) assert.match(read(rel), /mapping\.html/, `${rel} does not know about mapping.html`);
+assert.match(read('DEPLOY.md'), /build-fonts\.mjs/, 'DEPLOY.md must say how to rebuild the font subsets');
 
 /* ---------- main.js: lightbar demo behaviour, and nothing runs on a page without its markup ---------- */
 class ClassList {
