@@ -1,0 +1,4 @@
+# Public marketing site — allow all crawlers.
+User-agent: *
+Allow: /
+Sitemap: https://veigapunk.github.io/omegag-site/sitemap.xml
