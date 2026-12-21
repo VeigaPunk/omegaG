@@ -25,8 +25,9 @@ done
 
 git clone --depth 1 "git@github.com:VeigaPunk/omegag-site.git" "$WORK/repo"
 cd "$WORK/repo"
-# Preserve .github/ and .git/; replace everything else with the staged site.
-find . -mindepth 1 -maxdepth 1 ! -name '.git' ! -name '.github' -exec rm -rf {} +
+# Preserve .github/, .git/ and vercel.json (it maps /omegag-site/ to the root on
+# Vercel); replace everything else with the staged site.
+find . -mindepth 1 -maxdepth 1 ! -name '.git' ! -name '.github' ! -name 'vercel.json' -exec rm -rf {} +
 cp -a "$STAGE"/. .
 git add -A
 

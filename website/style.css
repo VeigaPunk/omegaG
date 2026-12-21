@@ -742,7 +742,7 @@ kbd {
     display: block;
     margin-bottom: 0.1rem;
     font-family: var(--mono);
-    font-size: 0.62rem;
+    font-size: 0.68rem;
     letter-spacing: 0.14em;
     text-transform: uppercase;
     color: var(--faint);
@@ -844,7 +844,7 @@ kbd {
 .press { display: grid; gap: 0.1rem; }
 .press i {
   font-family: var(--mono);
-  font-size: 0.62rem;
+  font-size: 0.68rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: #8aabff;
