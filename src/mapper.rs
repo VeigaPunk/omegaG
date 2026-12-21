@@ -3324,7 +3324,10 @@ mod tests {
             blocks.push(&body[..end]);
             rest = &body[end + 4..];
         }
-        assert!(!blocks.is_empty(), "mapping guide must contain TOML examples");
+        assert!(
+            !blocks.is_empty(),
+            "mapping guide must contain TOML examples"
+        );
 
         // External bindings are supplied only for the two Claude examples.
         // Everything else must resolve from the docs' own configuration.
@@ -3345,7 +3348,9 @@ mod tests {
             let mut cfg: crate::config::Config = toml::from_str(block)
                 .unwrap_or_else(|error| panic!("TOML block {}: {error}\n{block}", block_index + 1));
             if let Some(godspeed) = crate::launcher::builtin_action("godspeed") {
-                cfg.launchers.entry("godspeed".to_owned()).or_insert(godspeed);
+                cfg.launchers
+                    .entry("godspeed".to_owned())
+                    .or_insert(godspeed);
             }
             let mapper = MapperState::new(&cfg, &detected, Arc::new(AtomicBool::new(true)));
             let profiles = [

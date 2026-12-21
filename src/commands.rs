@@ -297,8 +297,7 @@ mod tests {
     fn workspace_reads_active_id_then_dispatches_wrapped_target() {
         use std::os::unix::fs::PermissionsExt;
 
-        let dir =
-            std::env::temp_dir().join(format!("ds4cc-fake-hyprctl-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("ds4cc-fake-hyprctl-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let log = dir.join("argv.log");
         let program = dir.join("hyprctl");
