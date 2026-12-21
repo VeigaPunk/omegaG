@@ -5,19 +5,55 @@ on:
     branches: [main, master]
   pull_request:
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # A fixed version, so a new Rust release cannot fail the build with new
+      # lints. Raise it on purpose.
+      - name: Install Rust (pinned for lints)
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.100.1
+          targets: x86_64-pc-windows-gnu
+          components: clippy, rustfmt
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libudev-dev libxkbcommon-dev pkg-config mingw-w64
+
+      - name: Format
+        run: cargo fmt --check
+
+      - name: Clippy (Linux, all targets)
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Clippy (Windows binary)
+        run: cargo clippy --locked --target x86_64-pc-windows-gnu --bin ds4cc -- -D warnings
+
+      - name: Actions are pinned to commit SHAs
+        run: |
+          ! grep -rnE '^ +(- )?uses:' .github/workflows | grep -vE 'uses: [^ @]+@[0-9a-f]{40} # '
   build-and-test:
     # Pinned: the ubuntu-latest (26.04) image ships without the Ubuntu apt
     # archive indexed, so libudev-dev / libxkbcommon-dev cannot be installed.
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Install Rust (stable)
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
 
       - name: Install system dependencies
         run: |
@@ -27,7 +63,7 @@ jobs:
           sudo apt-get install -y libudev-dev libxkbcommon-dev xkb-data pkg-config
 
       - name: Cache cargo
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             ~/.cargo/registry
@@ -37,7 +73,7 @@ jobs:
           restore-keys: ${{ runner.os }}-cargo-
 
       - name: Build
-        run: cargo build --verbose
+        run: cargo build --locked --verbose
 
       - name: Enable uinput for headless input tests
         run: |
@@ -51,16 +87,17 @@ jobs:
           ls -l /dev/uinput
 
       - name: Run test suite
-        run: cargo test --verbose -- --nocapture
+        run: cargo test --locked --verbose -- --nocapture
 
   windows-check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Install Rust (stable) with the Windows GNU target
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: stable
           targets: x86_64-pc-windows-gnu
 
       - name: Install MinGW
@@ -69,14 +106,14 @@ jobs:
           sudo apt-get install -y mingw-w64
 
       - name: Type-check the Windows build
-        run: cargo check --target x86_64-pc-windows-gnu
+        run: cargo check --locked --target x86_64-pc-windows-gnu
 
   website-checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '20'
+          node-version: '24'
       - name: Website accuracy checks
         run: node website/checks.mjs
