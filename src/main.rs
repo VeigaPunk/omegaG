@@ -121,6 +121,7 @@ fn suppress_semantic_input(input: &mut input::UnifiedInput) {
 }
 
 /// Parsed command-line flags (SPEC §9 — minimal, hand-rolled, no clap).
+#[derive(Debug, Default, PartialEq)]
 struct CliFlags {
     verbose: bool,
     no_tray: bool,
@@ -162,43 +163,66 @@ fn usage_error(message: &str) -> ! {
     std::process::exit(2);
 }
 
-fn parse_cli() -> CliFlags {
-    let mut flags = CliFlags {
-        verbose: false,
-        no_tray: false,
-        #[cfg(target_os = "linux")]
-        dry_run: false,
-        #[cfg(target_os = "linux")]
-        device: None,
-    };
-    let mut args = std::env::args().skip(1);
+#[derive(Debug, PartialEq)]
+enum Cli {
+    Run(CliFlags),
+    Help,
+    Version,
+}
+
+/// Parse the arguments after the program name. Unknown arguments, repeated
+/// options and an empty `--device` are errors.
+fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Cli, String> {
+    fn set(flag: &mut bool, name: &str) -> Result<(), String> {
+        if std::mem::replace(flag, true) {
+            return Err(format!("{name} given more than once"));
+        }
+        Ok(())
+    }
+
+    let mut flags = CliFlags::default();
+    let mut args = args.into_iter();
+    // Only Linux has an option that takes the next argument as its value.
+    #[cfg_attr(not(target_os = "linux"), allow(clippy::while_let_on_iterator))]
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "-h" | "--help" => {
-                print_usage();
-                std::process::exit(0);
-            }
-            "-V" | "--version" => {
-                println!("ds4cc {}", env!("CARGO_PKG_VERSION"));
-                std::process::exit(0);
-            }
-            "-v" | "--verbose" => flags.verbose = true,
-            "--no-tray" => flags.no_tray = true,
+            "-h" | "--help" => return Ok(Cli::Help),
+            "-V" | "--version" => return Ok(Cli::Version),
+            "-v" | "--verbose" => set(&mut flags.verbose, "--verbose")?,
+            "--no-tray" => set(&mut flags.no_tray, "--no-tray")?,
             #[cfg(target_os = "linux")]
-            "--dry-run" => flags.dry_run = true,
+            "--dry-run" => set(&mut flags.dry_run, "--dry-run")?,
             #[cfg(target_os = "linux")]
-            "--device" => match args.next() {
-                Some(id) => flags.device = Some(id),
-                None => usage_error("--device needs a HID id"),
-            },
-            #[cfg(target_os = "linux")]
-            other if other.starts_with("--device=") => {
-                flags.device = Some(other["--device=".len()..].to_owned());
+            other if other == "--device" || other.starts_with("--device=") => {
+                let id = match other.strip_prefix("--device=") {
+                    Some(id) => Some(id.to_owned()),
+                    None => args.next(),
+                }
+                .filter(|id| !id.is_empty() && !id.starts_with('-'))
+                .ok_or("--device needs a HID id")?;
+                if flags.device.replace(id).is_some() {
+                    return Err("--device given more than once".into());
+                }
             }
-            other => usage_error(&format!("unknown argument '{other}'")),
+            other => return Err(format!("unknown argument '{other}'")),
         }
     }
-    flags
+    Ok(Cli::Run(flags))
+}
+
+fn parse_cli() -> CliFlags {
+    match parse_args(std::env::args().skip(1)) {
+        Ok(Cli::Run(flags)) => flags,
+        Ok(Cli::Help) => {
+            print_usage();
+            std::process::exit(0);
+        }
+        Ok(Cli::Version) => {
+            println!("ds4cc {}", env!("CARGO_PKG_VERSION"));
+            std::process::exit(0);
+        }
+        Err(message) => usage_error(&message),
+    }
 }
 
 fn init_logger(verbose: bool) {
@@ -1371,6 +1395,40 @@ mod tests {
             *EXECUTED.lock().unwrap(),
             ["KeyDown([])", "MouseMove { dx: 1, dy: 1 }", "KeyUp([])"]
         );
+    }
+
+    #[test]
+    fn command_line_is_strict() {
+        let parse = |line: &str| {
+            super::parse_args(line.split(' ').filter(|a| !a.is_empty()).map(String::from))
+        };
+        assert_eq!(parse(""), Ok(super::Cli::Run(super::CliFlags::default())));
+        assert_eq!(parse("-v --help"), Ok(super::Cli::Help));
+        assert_eq!(parse("-V"), Ok(super::Cli::Version));
+        for bad in ["--bogus", "extra", "-v --verbose", "--no-tray --no-tray"] {
+            assert!(parse(bad).is_err(), "{bad}");
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let id = "0003:054C:0CE6.000D";
+            let expected = super::CliFlags {
+                dry_run: true,
+                device: Some(id.into()),
+                ..Default::default()
+            };
+            let spaced = parse(&format!("--dry-run --device {id}"));
+            assert_eq!(spaced, Ok(super::Cli::Run(expected)));
+            assert_eq!(spaced, parse(&format!("--device={id} --dry-run")));
+            for bad in [
+                "--device",
+                "--device=",
+                "--device --dry-run",
+                "--device a --device=b",
+                "--dry-run --dry-run",
+            ] {
+                assert!(parse(bad).is_err(), "{bad}");
+            }
+        }
     }
 
     #[cfg(windows)]
