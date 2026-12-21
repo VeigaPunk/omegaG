@@ -361,9 +361,10 @@ mod tests {
     }
 
     fn classic_mapper() -> MapperState {
-        let mut cfg = Config::default();
-        cfg.buttons = ButtonsConfig::classic();
-        mapper_from(&cfg)
+        mapper_from(&Config {
+            buttons: ButtonsConfig::classic(),
+            ..Config::default()
+        })
     }
 
     #[cfg(target_os = "linux")]

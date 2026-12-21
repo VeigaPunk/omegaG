@@ -81,15 +81,15 @@ fn record_toggle() {
 }
 
 fn query_muted() -> Option<bool> {
-    if let Ok(out) = run_output("pactl", &["get-source-mute", "@DEFAULT_SOURCE@"]) {
-        if let Some(m) = parse_pactl_mute(&out) {
-            return Some(m);
-        }
+    if let Ok(out) = run_output("pactl", &["get-source-mute", "@DEFAULT_SOURCE@"])
+        && let Some(m) = parse_pactl_mute(&out)
+    {
+        return Some(m);
     }
-    if let Ok(out) = run_output("wpctl", &["get-volume", "@DEFAULT_AUDIO_SOURCE@"]) {
-        if let Some(m) = parse_wpctl_muted(&out) {
-            return Some(m);
-        }
+    if let Ok(out) = run_output("wpctl", &["get-volume", "@DEFAULT_AUDIO_SOURCE@"])
+        && let Some(m) = parse_wpctl_muted(&out)
+    {
+        return Some(m);
     }
     None
 }

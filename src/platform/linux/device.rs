@@ -848,7 +848,14 @@ impl Session {
             let mut last_err = None;
             for _ in 0..2 {
                 match (&*file).write(&report) {
-                    Ok(_) => return Ok(()),
+                    // One write is one HID report: a remainder cannot be
+                    // sent on its own, so a short count is only reported.
+                    Ok(n) => {
+                        if n < report.len() {
+                            log::warn!("Controller LED write was short: {n}/{}", report.len());
+                        }
+                        return Ok(());
+                    }
                     Err(e) => last_err = Some(e),
                 }
             }
@@ -944,7 +951,8 @@ mod tests {
     #[test]
     fn buttons_map_to_kernel_codes_and_apply_only_on_syn() {
         let mut fa = FrameAssembler::default();
-        let pairs: [(KeyCode, fn(&ButtonState) -> bool); 13] = [
+        type Getter = fn(&ButtonState) -> bool;
+        let pairs: [(KeyCode, Getter); 13] = [
             (KeyCode::BTN_SOUTH, |b| b.cross),
             (KeyCode::BTN_EAST, |b| b.circle),
             (KeyCode::BTN_NORTH, |b| b.triangle),

@@ -380,6 +380,52 @@ mod tests {
         assert_eq!(decode_hat(0x0F), DPad::Neutral);
     }
 
+    /// The Bluetooth layouts are the USB ones behind a report ID and header,
+    /// so the same payload must decode to the same input over both links.
+    #[test]
+    fn bluetooth_reports_decode_like_usb() {
+        for (ct, report_id, header) in [
+            (ControllerType::DualSense, 0x31, 2),
+            (ControllerType::Ds4V2, 0x11, 3),
+        ] {
+            let mut usb = [0u8; 64];
+            for (i, b) in usb.iter_mut().enumerate() {
+                *b = i as u8 + 40;
+            }
+            let mut bt = vec![0u8; header];
+            bt[0] = report_id;
+            bt.extend_from_slice(&usb);
+
+            let wired = parse(ct, ConnectionType::Usb, &usb).unwrap();
+            let wireless = parse(ct, ConnectionType::Bluetooth, &bt).unwrap();
+            assert_eq!(wireless.left_stick, (40, 41), "{ct:?}");
+            assert_eq!(wireless.left_stick, wired.left_stick, "{ct:?}");
+            assert_eq!(wireless.right_stick, wired.right_stick, "{ct:?}");
+            assert_eq!(wireless.l2_analog, wired.l2_analog, "{ct:?}");
+            assert_eq!(wireless.r2_analog, wired.r2_analog, "{ct:?}");
+            assert_eq!(wireless.buttons, wired.buttons, "{ct:?}");
+            assert_eq!(wireless.touchpad, wired.touchpad, "{ct:?}");
+
+            assert!(
+                parse(ct, ConnectionType::Bluetooth, &bt[..header + 8]).is_err(),
+                "{ct:?}: truncated report"
+            );
+        }
+    }
+
+    #[test]
+    fn bluetooth_crc_uses_the_input_seed() {
+        let mut report = [0u8; 78];
+        report[0] = 0x31;
+        report[10] = 0x28;
+        crc32::stamp(0xA1, &mut report, 74);
+        assert!(validate_bt_crc(ControllerType::DualSense, &report));
+        report[10] ^= 1;
+        assert!(!validate_bt_crc(ControllerType::DualSense, &report));
+        crc32::stamp(crc32::SEED_OUTPUT, &mut report, 74);
+        assert!(!validate_bt_crc(ControllerType::DualSense, &report));
+    }
+
     #[test]
     fn parse_dualsense_usb_basic() {
         let mut data = [0u8; 64];

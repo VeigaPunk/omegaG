@@ -96,7 +96,7 @@ pub fn detect() -> Detected {
 ///   1. `tmux show-options -g prefix`  — running server's prefix
 ///   2. `tmux list-keys -T prefix`     — running server's prefix table
 ///   3. `~/.tmux.conf`, else `~/.config/tmux/tmux.conf` (XDG)
-///                                      — fallback when no server / no tmux
+///      — fallback when no server / no tmux
 ///   4. `~/.claude/keybindings.json`   — Claude Code bindings
 ///
 /// Each probe is independent and best-effort: no tmux binary, no tmux

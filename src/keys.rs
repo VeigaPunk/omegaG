@@ -815,7 +815,6 @@ fn with_modifier(modifier: Key, mut tail: Vec<Key>) -> Vec<Key> {
 pub fn parse_combo(s: &str) -> Option<Vec<Key>> {
     // No whole-string trim (legacy parsers don't trim either; '+'-separated
     // parts are trimmed individually). A bare " " is the Space key.
-    let s = s;
     if s.is_empty() {
         return None;
     }
