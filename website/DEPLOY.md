@@ -13,7 +13,7 @@ Source of truth: this directory (`website/`). Two pages:
 |---------|--------------|
 | **https://ds4cc.com/omegag/** (the omegaG tab of ds4cc.com) | `website/sync-ds4cc.sh` into [VeigaPunk/ds4cc-marketplace](https://github.com/VeigaPunk/ds4cc-marketplace) `omegag/`, then that repository's own Pages deploy |
 | https://veigapunk.github.io/omegag-site/ | `publish-omegag-site.sh` ([VeigaPunk/omegag-site](https://github.com/VeigaPunk/omegag-site)) |
-| https://vgpnk-holdings-llc.github.io/omegaG/ | `publish-gh-pages.sh` / CI → branch `gh-pages` |
+| https://veigapunk.github.io/omegaG/ | `publish-gh-pages.sh` / CI → branch `gh-pages` |
 | Release `website-static` zip | CI, for kimi/SFTP |
 | https://ds4cc-proto.kimi.page/ | manual upload; may lag |
 | https://veigapunk.github.io/ | **Plazir** (separate) — do not overwrite |
@@ -21,8 +21,11 @@ Source of truth: this directory (`website/`). Two pages:
 Canonical / OG in the source → `veigapunk.github.io/omegag-site/`. `sync-ds4cc.sh` rewrites them to `ds4cc.com/omegag/` for that copy.
 
 ```bash
-node website/checks.mjs && bash website/publish-all.sh   # publishes, then runs verify-live.sh
+bash website/publish-all.sh             # runs the checks, shows what would change, pushes nothing
+bash website/publish-all.sh --execute   # publishes, then runs verify-live.sh
 ```
+
+Every staged copy carries `.build-id`: the source commit (with `-dirty` when site sources were uncommitted) and its date. `verify-live.sh` prints the commit each GitHub Pages host was built from. The omegag-site workflow appends the omegag-site commit it deployed, so a pull request merged there directly is visible too. The ds4cc.com copy has no stamp.
 
 ## Pre-flight
 
@@ -74,7 +77,7 @@ Workflow: `.github/workflows/website-static-release.yml`
 
 - Tag: **`website-static`** (prerelease, replaced each website change)
 - Asset: `omegaG-website-static.zip`
-- URL pattern: https://github.com/vgpnk-holdings-llc/omegaG/releases/tag/website-static
+- URL pattern: https://github.com/VeigaPunk/omegaG/releases/tag/website-static
 
 Download → unzip → upload contents to kimi.page.
 
@@ -113,29 +116,19 @@ Workflow: `.github/workflows/pages-website.yml`
 |-----|------|
 | `check` | `node website/checks.mjs` |
 | `build` | Stage `_site` + upload artifact `website-static` |
-| `deploy-pages` | Official Actions Pages (`continue-on-error`) |
-| `deploy-gh-pages-branch` | **Always** publish to branch `gh-pages` |
+| `deploy-gh-pages-branch` | Publish to branch `gh-pages` |
 
-### Org github.io — one-time enable (no token / no API)
-
-Accurate static files are **already on branch `gh-pages`** (CI `deploy-gh-pages-branch`).
-
-1. Open https://github.com/vgpnk-holdings-llc/omegaG/settings/pages  
-2. **Build and deployment → Source → Deploy from a branch**  
-3. Branch: **`gh-pages`** · folder: **`/`** (root) · **Save**  
-4. Wait ~1–2 min → https://vgpnk-holdings-llc.github.io/omegaG/ should 200  
-
-Do **not** wait for tokens, PAT rotation, or Actions “github-pages” environment bootstrap. Branch deploy is sufficient.
+GitHub Pages serves https://veigapunk.github.io/omegaG/ from branch `gh-pages`, folder `/` (Settings → Pages → Deploy from a branch).
 
 Verify branch content anytime:
 
 ```bash
-curl -sL https://raw.githubusercontent.com/vgpnk-holdings-llc/omegaG/gh-pages/index.html | head
+curl -sL https://raw.githubusercontent.com/VeigaPunk/omegaG/gh-pages/index.html | head
 # Local-first publish (SSH, no PAT):
-bash website/publish-gh-pages.sh      # → origin/gh-pages
-bash website/publish-omegag-site.sh   # → VeigaPunk/omegag-site (live host)
+bash website/publish-gh-pages.sh --execute      # → VeigaPunk/omegaG gh-pages
+bash website/publish-omegag-site.sh --execute   # → VeigaPunk/omegag-site main + gh-pages (live host)
 # or both + verify-live:
-bash website/publish-all.sh
+bash website/publish-all.sh --execute
 ```
 
 Primary public URL: https://veigapunk.github.io/omegag-site/  

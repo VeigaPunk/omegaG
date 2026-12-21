@@ -29,7 +29,8 @@ chmod 755 "$STAGE"   # mktemp makes it 0700, and cp -a below would pass that on 
 bash "$SRC/stage.sh" "$STAGE"
 
 # The marketplace root owns the sitemap for ds4cc.com; this copy ships none.
-rm "$STAGE/sitemap.xml"
+# Its build stamp is that repository's own history.
+rm -f "$STAGE/sitemap.xml" "$STAGE/.build-id"
 for page in "$STAGE"/*.html; do
   sed -i \
     -e "0,/<head>/s|<head>|<head>\n  <base href=\"/omegag/\">|" \
@@ -79,7 +80,7 @@ never lands here. Both pages are listed in the repository-root `sitemap.xml`.
 |---------|-----|
 | ds4cc.com path (this) | https://ds4cc.com/omegag/ |
 | GitHub Pages (primary) | https://veigapunk.github.io/omegag-site/ |
-| Org Pages | https://vgpnk-holdings-llc.github.io/omegaG/ |
+| omegaG project Pages | https://veigapunk.github.io/omegaG/ |
 | Vercel | https://omegag.vercel.app/ |
 EOF
 

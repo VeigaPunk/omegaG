@@ -29,7 +29,7 @@ check_url() {
   local name="$1" url="$2"
   shift 2
   local body
-  body="$(curl -fsSL "$url" 2>/dev/null || true)"
+  body="$(curl -fsSL --max-time 20 "$url" 2>/dev/null || true)"
   if [[ -z "$body" ]]; then
     echo "FAIL  $name  (fetch empty/error)  $url"
     return 1
@@ -68,15 +68,29 @@ check_http() {
   return 1
 }
 
+# Which source commit a host serves (line 1 of .build-id). Information only:
+# a host may lag, and a commit that changes no shipped file needs no deploy.
+show_stamp() {
+  local name="$1" url="$2" stamp
+  stamp="$(curl -fsS --max-time 20 "$url" 2>/dev/null | head -n 1 || true)"
+  [[ "$stamp" =~ ^[0-9a-f]{40}(-dirty)?$ ]] || stamp="none"
+  echo "INFO  $name  built from $stamp (this checkout: $(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown))"
+}
+
 echo "Fingerprints from $ROOT/website/ must appear on live hosts."
 ec=0
 
 # Primary public accurate host (VeigaPunk mirror)
 check_site "veigapunk.github.io" "https://veigapunk.github.io/omegag-site/" || ec=1
 check_http "veigapunk robots.txt" "https://veigapunk.github.io/omegag-site/robots.txt" || ec=1
-check_site "gh-pages raw (org)" "https://raw.githubusercontent.com/vgpnk-holdings-llc/omegaG/gh-pages/" index.html || ec=1
-check_site "org github.io" "https://vgpnk-holdings-llc.github.io/omegaG/" || ec=1
-check_http "org robots.txt" "https://vgpnk-holdings-llc.github.io/omegaG/robots.txt" || ec=1
+show_stamp "veigapunk.github.io" "https://veigapunk.github.io/omegag-site/.build-id"
+check_site "omegaG gh-pages raw" "https://raw.githubusercontent.com/VeigaPunk/omegaG/gh-pages/" index.html || ec=1
+check_site "omegaG project Pages" "https://veigapunk.github.io/omegaG/" || ec=1
+check_http "omegaG robots.txt" "https://veigapunk.github.io/omegaG/robots.txt" || ec=1
+show_stamp "omegaG project Pages" "https://veigapunk.github.io/omegaG/.build-id"
+# Soft-fail: Vercel deploys VeigaPunk/omegag-site on its own; vercel.json there maps /omegag-site/ to the root.
+check_site "vercel (separate deploy)" "https://omegag.vercel.app/" || true
+check_http "vercel /omegag-site/" "https://omegag.vercel.app/omegag-site/" || true
 # Soft-fail: ds4cc.com deploys from VeigaPunk/ds4cc-marketplace (website/sync-ds4cc.sh), on its own schedule.
 check_site "ds4cc.com (separate deploy)" "https://ds4cc.com/omegag/" || true
 # Soft-fail lagging proto host
