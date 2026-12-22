@@ -1,0 +1,1186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- Generated from docs/MAPPING.md by website/tools/build-mapping.mjs — edit the guide, then re-run it. -->
+  <title>Mapping guide — omegaG</title>
+  <meta name="description" content="Change what every DualSense button does in omegaG: the omp default map, every action a button can take, key names, long press, profiles, recipes and troubleshooting.">
+  <meta name="author" content="VeigaPunk">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0a0a0b">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta property="og:title" content="Mapping guide — omegaG">
+  <meta property="og:description" content="Change what every DualSense button does in omegaG: the omp default map, every action a button can take, key names, long press, profiles, recipes and troubleshooting.">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="omegaG">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://veigapunk.github.io/omegag-site/mapping.html">
+  <meta property="og:image" content="https://veigapunk.github.io/omegag-site/assets/masterpiece.png">
+  <meta property="og:image:width" content="1920">
+  <meta property="og:image:height" content="840">
+  <meta property="og:image:alt" content="DualSense silhouette beside a neon pink Vibe City sign">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Mapping guide — omegaG">
+  <meta name="twitter:description" content="Change what every DualSense button does in omegaG: the omp default map, every action a button can take, key names, long press, profiles, recipes and troubleshooting.">
+  <meta name="twitter:image" content="https://veigapunk.github.io/omegag-site/assets/masterpiece.png">
+  <meta name="twitter:image:alt" content="DualSense silhouette beside a neon pink Vibe City sign">
+  <link rel="canonical" href="https://veigapunk.github.io/omegag-site/mapping.html">
+  <link rel="icon" type="image/x-icon" href="assets/favicon.ico">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
+  <link rel="preload" href="assets/fonts/JetBrainsMonoNLNerdFontMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <script>document.documentElement.className = 'js';</script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="docs-page">
+
+<a class="skip-link" href="mapping.html#main">Skip to content</a>
+
+<nav class="nav" aria-label="Primary navigation">
+  <a href="./" class="nav-brand">
+    <picture>
+      <source srcset="assets/controller-mark.webp" type="image/webp">
+      <img src="assets/controller-mark.png" alt="" class="nav-mark" width="128" height="128" decoding="async">
+    </picture>
+    <span class="nav-word">omegaG</span>
+  </a>
+  <div class="nav-links">
+    <a href="./#map">Map</a>
+    <a href="mapping.html" aria-current="page">Guide</a>
+    <a href="./#install">Install</a>
+    <a href="https://github.com/VeigaPunk/omegaG" target="_blank" rel="noopener noreferrer">GitHub</a>
+    <a class="nav-ext" href="https://ds4cc.com/">ds4cc.com</a>
+  </div>
+</nav>
+
+<div class="docs">
+<aside class="docs-side" id="doc-side">
+<button class="toc-toggle" type="button" aria-expanded="false" aria-controls="doc-toc"><span class="toc-toggle-label">On this page</span><span class="toc-current"></span></button>
+<div class="toc-panel" id="doc-toc">
+<div class="find" role="search">
+<label for="doc-find">Find an action or key</label>
+<input id="doc-find" type="search" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="macro, pgup, long press…" aria-controls="doc-find-results">
+<p class="find-status" role="status" aria-live="polite"></p>
+<ol class="find-results" id="doc-find-results" hidden></ol>
+</div>
+<nav class="toc" aria-label="On this page">
+<p class="toc-title">On this page</p>
+<ol>
+<li><a href="mapping.html#first-mapping">Your first mapping</a></li>
+<li><a href="mapping.html#how-mapping-works">How mapping works</a>
+<ol>
+<li><a href="mapping.html#invalid-values">Invalid values</a></li>
+<li><a href="mapping.html#test-changes-without-injecting-input">Test changes without injecting input</a></li>
+</ol>
+</li>
+<li><a href="mapping.html#the-controller">The controller</a>
+<ol>
+<li><a href="mapping.html#non-button-inputs">Non-button inputs</a></li>
+</ol>
+</li>
+<li><a href="mapping.html#default-maps">Default maps</a>
+<ol>
+<li><a href="mapping.html#linux-p1-omp">Linux P1: <code>omp</code></a></li>
+<li><a href="mapping.html#linux-p2-classic">Linux P2: <code>classic</code></a></li>
+<li><a href="mapping.html#windows-defaults">Windows defaults</a></li>
+</ol>
+</li>
+<li><a href="mapping.html#action-grammar-reference">Action grammar reference</a>
+<ol>
+<li><a href="mapping.html#empty-unmapped">Empty: unmapped</a></li>
+<li><a href="mapping.html#tmux-action-names">Tmux action names</a></li>
+<li><a href="mapping.html#claude-code-action-names">Claude Code action names</a></li>
+<li><a href="mapping.html#launcher"><code>launcher:</code></a></li>
+<li><a href="mapping.html#macro"><code>macro:</code></a></li>
+<li><a href="mapping.html#workspaceprevnextmin-max"><code>workspace:prev|next[:MIN-MAX]</code></a></li>
+<li><a href="mapping.html#text"><code>text:</code></a></li>
+<li><a href="mapping.html#line"><code>line:</code></a></li>
+<li><a href="mapping.html#hold-and-holdmouse"><code>hold:</code> and <code>hold:mouse:</code></a></li>
+<li><a href="mapping.html#repeat"><code>repeat:</code></a></li>
+<li><a href="mapping.html#seq"><code>seq:</code></a></li>
+<li><a href="mapping.html#bare-combo">Bare combo</a></li>
+<li><a href="mapping.html#bare-multi-token-sequence">Bare multi-token sequence</a></li>
+<li><a href="mapping.html#exec"><code>exec:</code></a></li>
+<li><a href="mapping.html#sh"><code>sh:</code></a></li>
+<li><a href="mapping.html#hypr"><code>hypr:</code></a></li>
+<li><a href="mapping.html#tmux"><code>tmux:</code></a></li>
+<li><a href="mapping.html#mouse"><code>mouse:</code></a></li>
+<li><a href="mapping.html#rumble"><code>rumble:</code></a></li>
+<li><a href="mapping.html#profile"><code>profile:</code></a></li>
+<li><a href="mapping.html#mictoggle"><code>mic:toggle</code></a></li>
+</ol>
+</li>
+<li><a href="mapping.html#key-names">Key names</a>
+<ol>
+<li><a href="mapping.html#modifiers-navigation-editing-and-system-keys">Modifiers, navigation, editing, and system keys</a></li>
+<li><a href="mapping.html#function-keys-and-keypad">Function keys and keypad</a></li>
+<li><a href="mapping.html#media-browser-and-application-keys">Media, browser, and application keys</a></li>
+<li><a href="mapping.html#characters-punctuation-and-tmux-notation">Characters, punctuation, and tmux notation</a></li>
+<li><a href="mapping.html#linux-keyboard-layout-resolution">Linux keyboard-layout resolution</a></li>
+</ol>
+</li>
+<li><a href="mapping.html#long-press">Long press</a>
+</li>
+<li><a href="mapping.html#profiles-and-feedback">Profiles and feedback</a>
+<ol>
+<li><a href="mapping.html#profiles-and-fallback">Profiles and fallback</a></li>
+<li><a href="mapping.html#player-leds-and-lightbar">Player LEDs and lightbar</a></li>
+<li><a href="mapping.html#rumble-on-profile-switching">Rumble on profile switching</a></li>
+</ol>
+</li>
+<li><a href="mapping.html#cursor-scroll-and-gyro">Cursor, scroll, and gyro</a>
+<ol>
+<li><a href="mapping.html#touchpad"><code>[touchpad]</code></a></li>
+<li><a href="mapping.html#stick_mouse"><code>[stick_mouse]</code></a></li>
+<li><a href="mapping.html#scroll"><code>[scroll]</code></a></li>
+<li><a href="mapping.html#gyro"><code>[gyro]</code></a></li>
+</ol>
+</li>
+<li><a href="mapping.html#recipes">Recipes</a>
+<ol>
+<li><a href="mapping.html#tmux-window-navigation">tmux window navigation</a></li>
+<li><a href="mapping.html#hyprland-workspace-and-window-control">Hyprland workspace and window control</a></li>
+<li><a href="mapping.html#type-a-slash-command-and-submit-it">Type a slash command and submit it</a></li>
+<li><a href="mapping.html#push-to-talk-hold">Push-to-talk hold</a></li>
+<li><a href="mapping.html#copy-on-short-press-cut-on-long-press">Copy on short press, cut on long press</a></li>
+<li><a href="mapping.html#drag-with-a-held-mouse-button">Drag with a held mouse button</a></li>
+<li><a href="mapping.html#a-media-key-profile">A media-key profile</a></li>
+<li><a href="mapping.html#launch-an-application">Launch an application</a></li>
+<li><a href="mapping.html#a-timed-macro-and-leftover-key-safety">A timed macro and leftover-key safety</a></li>
+<li><a href="mapping.html#a-shifted-symbol-on-a-non-us-layout">A shifted symbol on a non-US layout</a></li>
+<li><a href="mapping.html#direct-tmux-commands-without-injecting-a-prefix">Direct tmux commands without injecting a prefix</a></li>
+<li><a href="mapping.html#per-profile-colors-and-a-profile-specific-action">Per-profile colors and a profile-specific action</a></li>
+<li><a href="mapping.html#gyro-aim-while-a-trigger-is-held">Gyro aim while a trigger is held</a></li>
+</ol>
+</li>
+<li><a href="mapping.html#troubleshooting">Troubleshooting</a>
+</li>
+<li><a href="mapping.html#windows-vs-linux">Windows vs Linux</a>
+</li>
+</ol>
+</nav>
+</div>
+</aside>
+
+<main id="main" class="doc">
+<header class="doc-head">
+<p class="eyebrow">omegaG · mapping guide</p>
+<h1>Controller mapping</h1>
+<p>Use this guide when omegaG is already running and you want to change what the controller does. Examples are complete TOML configuration fragments: copy the keys you want into your existing configuration rather than pasting the same table twice.</p>
+</header>
+
+<section class="quick" id="first-mapping" aria-labelledby="first-mapping-title">
+<p class="eyebrow">Start here</p>
+<h2 id="first-mapping-title">Your first mapping in 60 seconds</h2>
+<ol class="steps">
+<li>
+<h3>Open the config</h3>
+<p><b>Linux:</b> tray → <strong>Open config</strong>. If the file is missing, omegaG creates it from its commented template. <b>Windows:</b> open <code>%APPDATA%\ds4cc\config.toml</code> in a text editor.</p>
+</li>
+<li>
+<h3>Give one button a new action</h3>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">share</span> = <span class="s">&quot;ctrl+shift+p&quot;</span></code></pre>
+</div>
+<p>Every button you do not mention keeps its default. If the file already has a <code>[buttons]</code> table, add the line to it instead of pasting the table twice.</p>
+</li>
+<li>
+<h3>Apply it</h3>
+<p><b>Linux:</b> tray → <strong>Reload config</strong>. <b>Windows:</b> restart <code>ds4cc</code>.</p>
+</li>
+<li>
+<h3>Press the button</h3>
+<p><code>share</code> is Create on a DualSense, Share on a DualShock 4. Nothing happened? On Linux, <code>journalctl --user -u ds4cc -f</code> shows <code>unknown button mapping "..."</code> for a value omegaG could not read — see <a href="mapping.html#troubleshooting">Troubleshooting</a>.</p>
+</li>
+</ol>
+<div class="quick-next">
+<p class="quick-next-title">Now pick what a button should do</p>
+<ul class="chips">
+<li><a href="mapping.html#empty-unmapped">Empty: unmapped</a></li>
+<li><a href="mapping.html#tmux-action-names">Tmux action names</a></li>
+<li><a href="mapping.html#claude-code-action-names">Claude Code action names</a></li>
+<li><a href="mapping.html#launcher"><code>launcher:</code></a></li>
+<li><a href="mapping.html#macro"><code>macro:</code></a></li>
+<li><a href="mapping.html#workspaceprevnextmin-max"><code>workspace:prev|next[:MIN-MAX]</code></a></li>
+<li><a href="mapping.html#text"><code>text:</code></a></li>
+<li><a href="mapping.html#line"><code>line:</code></a></li>
+<li><a href="mapping.html#hold-and-holdmouse"><code>hold:</code> and <code>hold:mouse:</code></a></li>
+<li><a href="mapping.html#repeat"><code>repeat:</code></a></li>
+<li><a href="mapping.html#seq"><code>seq:</code></a></li>
+<li><a href="mapping.html#bare-combo">Bare combo</a></li>
+<li><a href="mapping.html#bare-multi-token-sequence">Bare multi-token sequence</a></li>
+<li><a href="mapping.html#exec"><code>exec:</code></a></li>
+<li><a href="mapping.html#sh"><code>sh:</code></a></li>
+<li><a href="mapping.html#hypr"><code>hypr:</code></a></li>
+<li><a href="mapping.html#tmux"><code>tmux:</code></a></li>
+<li><a href="mapping.html#mouse"><code>mouse:</code></a></li>
+<li><a href="mapping.html#rumble"><code>rumble:</code></a></li>
+<li><a href="mapping.html#profile"><code>profile:</code></a></li>
+<li><a href="mapping.html#mictoggle"><code>mic:toggle</code></a></li>
+</ul>
+<p class="quick-more">Then: <a href="mapping.html#the-controller">every button key</a> · <a href="mapping.html#key-names">key names</a> · <a href="mapping.html#long-press">long press</a> · <a href="mapping.html#profiles-and-feedback">profiles</a> · <a href="mapping.html#recipes">recipes</a></p>
+</div>
+</section>
+
+<section class="doc-sec" aria-labelledby="how-mapping-works">
+<h2 id="how-mapping-works">How mapping works <a class="anchor" href="mapping.html#how-mapping-works" aria-label="Link to “How mapping works”">#</a></h2>
+<p>Each mappable button has one string value in a button table. omegaG reads and resolves those strings at startup. With one important exception—long press—a mapped action fires when you press the control, not when you release it.</p>
+<div class="table-wrap">
+<table class="cols-3">
+<thead><tr><th scope="col">Item</th><th scope="col">Linux</th><th scope="col">Windows</th></tr></thead>
+<tbody>
+<tr id="how-mapping-works-r1"><th scope="row" data-label="Item">Config directory</th><td data-label="Linux"><code>$XDG_CONFIG_HOME/ds4cc/</code> when <code>XDG_CONFIG_HOME</code> is set; otherwise <code>~/.config/ds4cc/</code> (or relative <code>.config/ds4cc/</code> when neither <code>HOME</code> nor XDG is set)</td><td data-label="Windows"><code>%APPDATA%\ds4cc\</code>; if <code>APPDATA</code> is unavailable, the legacy relative <code>ds4cc.toml</code> fallback is used</td></tr>
+<tr id="how-mapping-works-r2"><th scope="row" data-label="Item">Normal config file</th><td data-label="Linux"><code>config.toml</code> in that directory</td><td data-label="Windows"><code>config.toml</code> in that directory</td></tr>
+<tr id="how-mapping-works-r3"><th scope="row" data-label="Item">Open it</th><td data-label="Linux">Tray → <strong>Open config</strong>. If the file is missing, omegaG creates it from its commented template and opens it with <code>xdg-open</code>.</td><td data-label="Windows">Open <code>%APPDATA%\ds4cc\config.toml</code> in a text editor.</td></tr>
+<tr id="how-mapping-works-r4"><th scope="row" data-label="Item">Apply edits</th><td data-label="Linux">Tray → <strong>Reload config</strong>. Holds are released, mappings and detected bindings are rebuilt, and the controller session is reopened. Alternatively, restart <code>ds4cc</code>.</td><td data-label="Windows">Restart <code>ds4cc</code>.</td></tr>
+</tbody>
+</table>
+</div>
+<p>Every setting is optional. A missing setting uses its built-in default. Top-level settings such as <code>profiles</code> and <code>long_press_ms</code> must appear above the first table heading. <code>[buttons]</code> is profile P1.</p>
+<p>A minimal safe first edit is:</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">share</span> = <span class="s">&quot;ctrl+shift+p&quot;</span></code></pre>
+</div>
+<p>All button assignments not shown in that fragment keep their existing defaults.</p>
+<h3 id="invalid-values">Invalid values <a class="anchor" href="mapping.html#invalid-values" aria-label="Link to “Invalid values”">#</a></h3>
+<p>A syntactically valid TOML file can still contain an unrecognized mapping. A bad base action string leaves <strong>that button unmapped</strong>, and omegaG logs <code>unknown button mapping &quot;...&quot;</code> (or the more specific macro warning). Other buttons continue to work. An invalid <code>_long</code> value is logged and discarded; that button then has no resolved ordinary or long action, so test both values before assigning a long override.</p>
+<p>Malformed TOML has a different consequence. The complete file cannot be loaded, so omegaG logs <code>Failed to parse config file &lt;path&gt;: &lt;error&gt;. Using defaults.</code> and uses all defaults.</p>
+<h3 id="test-changes-without-injecting-input">Test changes without injecting input <a class="anchor" href="mapping.html#test-changes-without-injecting-input" aria-label="Link to “Test changes without injecting input”">#</a></h3>
+<p>On Linux, <code>ds4cc --dry-run --verbose</code> shows what each press would do without doing it. Only one copy of omegaG can run per user, so stop the service first (<code>systemctl --user stop ds4cc</code>), run the dry run in a terminal, then start the service again. A second copy started while the service is running exits with <code>ds4cc is already running (pid N)</code>.</p>
+<div class="table-wrap">
+<table class="cols-2">
+<thead><tr><th scope="col">Means of testing</th><th scope="col">What it tells you</th></tr></thead>
+<tbody>
+<tr id="test-changes-without-injecting-input-r1"><th scope="row" data-label="Means of testing"><code>--dry-run</code></th><td data-label="What it tells you">Logs decoded controller input and <code>Action (dry-run, not executed): ...</code>; never injects input, grabs the touchpad, or writes controller output. Linux only.</td></tr>
+<tr id="test-changes-without-injecting-input-r2"><th scope="row" data-label="Means of testing"><code>--verbose</code></th><td data-label="What it tells you">Enables debug logging, including <code>Action: ...</code> and tmux resolution details.</td></tr>
+<tr id="test-changes-without-injecting-input-r3"><th scope="row" data-label="Means of testing"><code>journalctl --user -u ds4cc -f</code></th><td data-label="What it tells you">Follows the Linux user-service log. Look for mapping warnings when reloading.</td></tr>
+</tbody>
+</table>
+</div>
+<p>Use <code>--dry-run</code> to observe bindings in a controlled testing session; do not expect injection to happen in that mode. To check injected behavior, use an otherwise harmless destination such as a text editor and test one changed button at a time.</p>
+</section>
+<section class="doc-sec" aria-labelledby="the-controller">
+<h2 id="the-controller">The controller <a class="anchor" href="mapping.html#the-controller" aria-label="Link to “The controller”">#</a></h2>
+<p>The following 21 base controls are accepted in <code>[buttons]</code> and in every profile table. Each has a corresponding <code>_long</code> key: for example, <code>cross_long</code>, <code>l2_full_long</code>, and <code>dpad_up_long</code>.</p>
+<div class="table-wrap">
+<table class="cols-3">
+<thead><tr><th scope="col">Physical input</th><th scope="col">Config key</th><th scope="col">When it is considered pressed</th></tr></thead>
+<tbody>
+<tr id="the-controller-r1"><th scope="row" data-label="Physical input">L1, R1 shoulder buttons</th><td data-label="Config key"><code>l1</code>, <code>r1</code></td><td data-label="When it is considered pressed">Digital button down</td></tr>
+<tr id="the-controller-r2"><th scope="row" data-label="Physical input">L2, R2 triggers</th><td data-label="Config key"><code>l2</code>, <code>r2</code></td><td data-label="When it is considered pressed">Digital trigger button down</td></tr>
+<tr id="the-controller-r3"><th scope="row" data-label="Physical input">L2 fully squeezed</th><td data-label="Config key"><code>l2_full</code></td><td data-label="When it is considered pressed">Analog L2 reaches <strong>250/255</strong>; it re-arms only below <strong>230</strong></td></tr>
+<tr id="the-controller-r4"><th scope="row" data-label="Physical input">R2 fully squeezed</th><td data-label="Config key"><code>r2_full</code></td><td data-label="When it is considered pressed">Analog R2 reaches <strong>250/255</strong>; it re-arms only below <strong>230</strong></td></tr>
+<tr id="the-controller-r5"><th scope="row" data-label="Physical input">Square</th><td data-label="Config key"><code>square</code></td><td data-label="When it is considered pressed">Digital button down</td></tr>
+<tr id="the-controller-r6"><th scope="row" data-label="Physical input">Create on DualSense / Share on DS4</th><td data-label="Config key"><code>share</code></td><td data-label="When it is considered pressed">Digital button down</td></tr>
+<tr id="the-controller-r7"><th scope="row" data-label="Physical input">Options</th><td data-label="Config key"><code>options</code></td><td data-label="When it is considered pressed">Digital button down</td></tr>
+<tr id="the-controller-r8"><th scope="row" data-label="Physical input">Cross</th><td data-label="Config key"><code>cross</code></td><td data-label="When it is considered pressed">Digital button down</td></tr>
+<tr id="the-controller-r9"><th scope="row" data-label="Physical input">Circle</th><td data-label="Config key"><code>circle</code></td><td data-label="When it is considered pressed">Digital button down</td></tr>
+<tr id="the-controller-r10"><th scope="row" data-label="Physical input">Triangle</th><td data-label="Config key"><code>triangle</code></td><td data-label="When it is considered pressed">Digital button down</td></tr>
+<tr id="the-controller-r11"><th scope="row" data-label="Physical input">Click left stick</th><td data-label="Config key"><code>l3</code></td><td data-label="When it is considered pressed">Digital stick-click down</td></tr>
+<tr id="the-controller-r12"><th scope="row" data-label="Physical input">Click right stick</th><td data-label="Config key"><code>r3</code></td><td data-label="When it is considered pressed">Digital stick-click down</td></tr>
+<tr id="the-controller-r13"><th scope="row" data-label="Physical input">PlayStation button</th><td data-label="Config key"><code>ps</code></td><td data-label="When it is considered pressed">Digital button down</td></tr>
+<tr id="the-controller-r14"><th scope="row" data-label="Physical input">Physically click touchpad</th><td data-label="Config key"><code>touchpad</code></td><td data-label="When it is considered pressed">Touchpad click switch down; this is distinct from finger motion</td></tr>
+<tr id="the-controller-r15"><th scope="row" data-label="Physical input">Mute button</th><td data-label="Config key"><code>mute</code></td><td data-label="When it is considered pressed">DualSense mute button down; Linux reads it through hidraw only when an active profile maps it</td></tr>
+<tr id="the-controller-r16"><th scope="row" data-label="Physical input">D-pad up, down, left, right</th><td data-label="Config key"><code>dpad_up</code>, <code>dpad_down</code>, <code>dpad_left</code>, <code>dpad_right</code></td><td data-label="When it is considered pressed">Hat direction, including diagonals (up-left activates both <code>dpad_up</code> and <code>dpad_left</code>)</td></tr>
+</tbody>
+</table>
+</div>
+<p><code>l2_full</code> and <code>r2_full</code> are additional controls, not replacements for <code>l2</code> and <code>r2</code>. If both are mapped, their digital and full-pull actions can both occur while squeezing the same trigger.</p>
+<p>The <code>_long</code> suffixes for all 21 controls are therefore <code>l1_long</code>, <code>r1_long</code>, <code>l2_long</code>, <code>r2_long</code>, <code>l2_full_long</code>, <code>r2_full_long</code>, <code>square_long</code>, <code>share_long</code>, <code>options_long</code>, <code>cross_long</code>, <code>circle_long</code>, <code>triangle_long</code>, <code>l3_long</code>, <code>r3_long</code>, <code>ps_long</code>, <code>touchpad_long</code>, <code>mute_long</code>, <code>dpad_up_long</code>, <code>dpad_down_long</code>, <code>dpad_left_long</code>, and <code>dpad_right_long</code>.</p>
+<h3 id="non-button-inputs">Non-button inputs <a class="anchor" href="mapping.html#non-button-inputs" aria-label="Link to “Non-button inputs”">#</a></h3>
+<div class="table-wrap">
+<table class="cols-3">
+<thead><tr><th scope="col">Input</th><th scope="col">Configure it in</th><th scope="col">Function</th></tr></thead>
+<tbody>
+<tr id="non-button-inputs-r1"><th scope="row" data-label="Input">Finger movement on touchpad</th><td data-label="Configure it in"><code>[touchpad]</code></td><td data-label="Function">Relative cursor movement, with optional acceleration. The separate <code>touchpad</code> button mapping controls the physical click.</td></tr>
+<tr id="non-button-inputs-r2"><th scope="row" data-label="Input">Left-stick movement</th><td data-label="Configure it in"><code>[stick_mouse]</code></td><td data-label="Function">Precise relative cursor movement.</td></tr>
+<tr id="non-button-inputs-r3"><th scope="row" data-label="Input">Right-stick movement</th><td data-label="Configure it in"><code>[scroll]</code></td><td data-label="Function">Vertical and optional horizontal wheel scrolling.</td></tr>
+<tr id="non-button-inputs-r4"><th scope="row" data-label="Input">DualSense gyro</th><td data-label="Configure it in"><code>[gyro]</code></td><td data-label="Function">Linux-only relative cursor movement integrated over time; can require a held button.</td></tr>
+</tbody>
+</table>
+</div>
+<p>The tray's <strong>Stick cursor</strong>, <strong>Touchpad cursor</strong>, and <strong>Gyro cursor</strong> switches temporarily change those input paths without editing their button mappings. <strong>Gyro cursor</strong> is present only when <code>[gyro] enabled = true</code>.</p>
+</section>
+<section class="doc-sec" aria-labelledby="default-maps">
+<h2 id="default-maps">Default maps <a class="anchor" href="mapping.html#default-maps" aria-label="Link to “Default maps”">#</a></h2>
+<h3 id="linux-p1-omp">Linux P1: <code>omp</code> <a class="anchor" href="mapping.html#linux-p1-omp" aria-label="Link to “Linux P1: omp”">#</a></h3>
+<p>The Linux default map is built for driving <a href="https://omp.sh" target="_blank" rel="noopener noreferrer">omp</a>, the coding-agent CLI, from the controller on Omarchy / Hyprland. Linux starts in P1. The table below shows the built-in values; an unchanged P1 also inherits <code>profile:next</code> for PS, repeating arrows on the D-pad, and empty values for <code>l2_full</code>, <code>r2_full</code>, <code>mute</code>, and every long action not listed.</p>
+<div class="table-wrap">
+<table class="cols-3">
+<thead><tr><th scope="col">Key(s)</th><th scope="col">Shipped value</th><th scope="col">Plain meaning</th></tr></thead>
+<tbody>
+<tr id="linux-p1-omp-r1"><th scope="row" data-label="Key(s)"><code>cross</code></th><td data-label="Shipped value"><code>macro:+enter ~15 -enter</code></td><td data-label="Plain meaning">Hold Enter for 15 ms.</td></tr>
+<tr id="linux-p1-omp-r2"><th scope="row" data-label="Key(s)"><code>circle</code></th><td data-label="Shipped value"><code>macro:+escape ~15 -escape</code></td><td data-label="Plain meaning">Hold Escape for 15 ms.</td></tr>
+<tr id="linux-p1-omp-r3"><th scope="row" data-label="Key(s)"><code>triangle</code></th><td data-label="Shipped value"><code>macro:&quot;/switch&quot; +enter ~15 -enter</code></td><td data-label="Plain meaning">Type <code>/switch</code>, then Enter; release Enter after 15 ms.</td></tr>
+<tr id="linux-p1-omp-r4"><th scope="row" data-label="Key(s)"><code>square</code></th><td data-label="Shipped value"><code>macro:&quot;/restart&quot; +enter ~15 -enter</code></td><td data-label="Plain meaning">Type <code>/restart</code>, then Enter.</td></tr>
+<tr id="linux-p1-omp-r5"><th scope="row" data-label="Key(s)"><code>share</code></th><td data-label="Shipped value"><code>macro:&quot;/export&quot; +enter ~15 -enter</code></td><td data-label="Plain meaning">Type <code>/export</code>, then Enter.</td></tr>
+<tr id="linux-p1-omp-r6"><th scope="row" data-label="Key(s)"><code>options</code></th><td data-label="Shipped value"><code>macro:+super ~5 +alt ~5 +enter ~11 -super ~5 -alt ~5 -enter ~5 &quot;cd projects&quot; +enter ~5 -enter ~5 &quot;omp&quot; +enter ~5 -enter</code></td><td data-label="Plain meaning">Send Super+Alt+Enter, type <code>cd projects</code> and Enter, then <code>omp</code> and Enter, with the listed staggered waits.</td></tr>
+<tr id="linux-p1-omp-r7"><th scope="row" data-label="Key(s)"><code>l1</code></th><td data-label="Shipped value"><code>workspace:prev:1-5</code></td><td data-label="Plain meaning">Previous Hyprland workspace, wrapping through 1–5.</td></tr>
+<tr id="linux-p1-omp-r8"><th scope="row" data-label="Key(s)"><code>r1</code></th><td data-label="Shipped value"><code>workspace:next:1-5</code></td><td data-label="Plain meaning">Next Hyprland workspace, wrapping through 1–5.</td></tr>
+<tr id="linux-p1-omp-r9"><th scope="row" data-label="Key(s)"><code>l2</code></th><td data-label="Shipped value"><code>super+alt+space</code></td><td data-label="Plain meaning">Send the Omarchy-menu binding.</td></tr>
+<tr id="linux-p1-omp-r10"><th scope="row" data-label="Key(s)"><code>r2</code></th><td data-label="Shipped value"><code>super+space</code></td><td data-label="Plain meaning">Send the Omarchy application-launcher binding.</td></tr>
+<tr id="linux-p1-omp-r11"><th scope="row" data-label="Key(s)"><code>l2_full</code>, <code>r2_full</code></th><td data-label="Shipped value"><code>&quot;&quot;</code></td><td data-label="Plain meaning">Unmapped.</td></tr>
+<tr id="linux-p1-omp-r12"><th scope="row" data-label="Key(s)"><code>l3</code></th><td data-label="Shipped value"><code>macro:+alt ~5 +a ~17 -alt ~5 -a</code></td><td data-label="Plain meaning">Send Alt, then A with this exact staggered timing.</td></tr>
+<tr id="linux-p1-omp-r13"><th scope="row" data-label="Key(s)"><code>l3_long</code></th><td data-label="Shipped value"><code>macro:+super ~5 +a ~5 -super ~5 -a ~17 +super ~5 +c ~5 -super ~5 -c</code></td><td data-label="Plain meaning">After 750 ms, send Super+A, wait 17 ms, then Super+C. Release before 750 ms instead sends ordinary <code>l3</code>.</td></tr>
+<tr id="linux-p1-omp-r14"><th scope="row" data-label="Key(s)"><code>r3</code></th><td data-label="Shipped value"><code>macro:+shift ~5 +alt ~17 -shift ~5 -alt</code></td><td data-label="Plain meaning">Send Shift, then Alt with staggered timing.</td></tr>
+<tr id="linux-p1-omp-r15"><th scope="row" data-label="Key(s)"><code>r3_long</code></th><td data-label="Shipped value"><code>macro:+super ~5 +v ~5 -super ~5 -v ~17 +enter ~5 -enter</code></td><td data-label="Plain meaning">After 750 ms, send Super+V, then Enter.</td></tr>
+<tr id="linux-p1-omp-r16"><th scope="row" data-label="Key(s)"><code>touchpad</code></th><td data-label="Shipped value"><code>mouse:left</code></td><td data-label="Plain meaning">Left-click on release if a short press; see <code>touchpad_long</code>.</td></tr>
+<tr id="linux-p1-omp-r17"><th scope="row" data-label="Key(s)"><code>touchpad_long</code></th><td data-label="Shipped value"><code>macro:+contextmenu ~5 -contextmenu</code></td><td data-label="Plain meaning">Hold pad click for 750 ms to send the context-menu key.</td></tr>
+<tr id="linux-p1-omp-r18"><th scope="row" data-label="Key(s)"><code>ps</code></th><td data-label="Shipped value"><code>profile:next</code></td><td data-label="Plain meaning">Cycle to P2 (and back to P1 with the shipped two profiles).</td></tr>
+<tr id="linux-p1-omp-r19"><th scope="row" data-label="Key(s)"><code>mute</code></th><td data-label="Shipped value"><code>&quot;&quot;</code></td><td data-label="Plain meaning">No mapped action; the kernel can still toggle the controller's mic LED.</td></tr>
+<tr id="linux-p1-omp-r20"><th scope="row" data-label="Key(s)">D-pad</th><td data-label="Shipped value"><code>repeat:up</code>, <code>repeat:down</code>, <code>repeat:left</code>, <code>repeat:right</code></td><td data-label="Plain meaning">Repeating arrow keys.</td></tr>
+</tbody>
+</table>
+</div>
+<p>The Omarchy desktop bindings directly relied on by this map are <strong>Super+Alt+Space</strong> (Omarchy menu), <strong>Super+Space</strong> (application launcher), <strong>Super+Alt+Enter</strong> (tmux terminal), and <strong>Super+C/Super+V</strong> (universal copy/paste). The other macros describe input sent by omegaG; their effect in an application depends on that application's bindings.</p>
+<p>This is the same map as copyable configuration:</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">cross</span> = <span class="s">&quot;macro:+enter ~15 -enter&quot;</span>
+<span class="a">circle</span> = <span class="s">&quot;macro:+escape ~15 -escape&quot;</span>
+<span class="a">triangle</span> = <span class="s">'macro:&quot;/switch&quot; +enter ~15 -enter'</span>
+<span class="a">square</span> = <span class="s">'macro:&quot;/restart&quot; +enter ~15 -enter'</span>
+<span class="a">share</span> = <span class="s">'macro:&quot;/export&quot; +enter ~15 -enter'</span>
+<span class="a">options</span> = <span class="s">'macro:+super ~5 +alt ~5 +enter ~11 -super ~5 -alt ~5 -enter ~5 &quot;cd projects&quot; +enter ~5 -enter ~5 &quot;omp&quot; +enter ~5 -enter'</span>
+<span class="a">l1</span> = <span class="s">&quot;workspace:prev:1-5&quot;</span>
+<span class="a">r1</span> = <span class="s">&quot;workspace:next:1-5&quot;</span>
+<span class="a">l2</span> = <span class="s">&quot;super+alt+space&quot;</span>
+<span class="a">r2</span> = <span class="s">&quot;super+space&quot;</span>
+<span class="a">l2_full</span> = <span class="s">&quot;&quot;</span>
+<span class="a">r2_full</span> = <span class="s">&quot;&quot;</span>
+<span class="a">l3</span> = <span class="s">&quot;macro:+alt ~5 +a ~17 -alt ~5 -a&quot;</span>
+<span class="a">l3_long</span> = <span class="s">&quot;macro:+super ~5 +a ~5 -super ~5 -a ~17 +super ~5 +c ~5 -super ~5 -c&quot;</span>
+<span class="a">r3</span> = <span class="s">&quot;macro:+shift ~5 +alt ~17 -shift ~5 -alt&quot;</span>
+<span class="a">r3_long</span> = <span class="s">&quot;macro:+super ~5 +v ~5 -super ~5 -v ~17 +enter ~5 -enter&quot;</span>
+<span class="a">ps</span> = <span class="s">&quot;profile:next&quot;</span>
+<span class="a">touchpad</span> = <span class="s">&quot;mouse:left&quot;</span>
+<span class="a">touchpad_long</span> = <span class="s">&quot;macro:+contextmenu ~5 -contextmenu&quot;</span>
+<span class="a">mute</span> = <span class="s">&quot;&quot;</span>
+<span class="a">dpad_up</span> = <span class="s">&quot;repeat:up&quot;</span>
+<span class="a">dpad_down</span> = <span class="s">&quot;repeat:down&quot;</span>
+<span class="a">dpad_left</span> = <span class="s">&quot;repeat:left&quot;</span>
+<span class="a">dpad_right</span> = <span class="s">&quot;repeat:right&quot;</span></code></pre>
+</div>
+<h3 id="linux-p2-classic">Linux P2: <code>classic</code> <a class="anchor" href="mapping.html#linux-p2-classic" aria-label="Link to “Linux P2: classic”">#</a></h3>
+<p>Linux ships <code>profiles = 2</code>; P2 uses the following classic v3.2.0 values. A tmux action sends the resolved prefix followed by its key.</p>
+<div class="table-wrap">
+<table class="cols-3">
+<thead><tr><th scope="col">Key</th><th scope="col">Shipped value</th><th scope="col">Plain meaning</th></tr></thead>
+<tbody>
+<tr id="linux-p2-classic-r1"><th scope="row" data-label="Key"><code>cross</code></th><td data-label="Shipped value"><code>enter</code></td><td data-label="Plain meaning">Enter.</td></tr>
+<tr id="linux-p2-classic-r2"><th scope="row" data-label="Key"><code>circle</code></th><td data-label="Shipped value"><code>escape</code></td><td data-label="Plain meaning">Escape.</td></tr>
+<tr id="linux-p2-classic-r3"><th scope="row" data-label="Key"><code>triangle</code></th><td data-label="Shipped value"><code>tab</code></td><td data-label="Plain meaning">Tab.</td></tr>
+<tr id="linux-p2-classic-r4"><th scope="row" data-label="Key"><code>square</code></th><td data-label="Shipped value"><code>new-window</code></td><td data-label="Plain meaning">Tmux prefix, then the key bound to <code>new-window</code> (normally <code>c</code>).</td></tr>
+<tr id="linux-p2-classic-r5"><th scope="row" data-label="Key"><code>share</code>, <code>options</code></th><td data-label="Shipped value"><code>&quot;&quot;</code></td><td data-label="Plain meaning">Unmapped.</td></tr>
+<tr id="linux-p2-classic-r6"><th scope="row" data-label="Key"><code>l1</code></th><td data-label="Shipped value"><code>previous-window</code></td><td data-label="Plain meaning">Previous tmux window.</td></tr>
+<tr id="linux-p2-classic-r7"><th scope="row" data-label="Key"><code>r1</code></th><td data-label="Shipped value"><code>next-window</code></td><td data-label="Plain meaning">Next tmux window.</td></tr>
+<tr id="linux-p2-classic-r8"><th scope="row" data-label="Key"><code>l2</code></th><td data-label="Shipped value"><code>hold:ctrl+super</code></td><td data-label="Plain meaning">Ctrl+Super held while L2 is held, for push-to-talk style applications.</td></tr>
+<tr id="linux-p2-classic-r9"><th scope="row" data-label="Key"><code>r2</code></th><td data-label="Shipped value"><code>kill-window</code></td><td data-label="Plain meaning">Tmux prefix, then the key bound to <code>kill-window</code> (normally Shift+7, <code>&amp;</code>).</td></tr>
+<tr id="linux-p2-classic-r10"><th scope="row" data-label="Key"><code>l2_full</code>, <code>r2_full</code></th><td data-label="Shipped value"><code>&quot;&quot;</code></td><td data-label="Plain meaning">Unmapped.</td></tr>
+<tr id="linux-p2-classic-r11"><th scope="row" data-label="Key"><code>l3</code></th><td data-label="Shipped value"><code>launcher:godspeed</code></td><td data-label="Plain meaning">Type the built-in text <code>| godspeed</code>, then Enter.</td></tr>
+<tr id="linux-p2-classic-r12"><th scope="row" data-label="Key"><code>r3</code></th><td data-label="Shipped value"><code>ctrl+u</code></td><td data-label="Plain meaning">Ctrl+U, typically clear the terminal input line.</td></tr>
+<tr id="linux-p2-classic-r13"><th scope="row" data-label="Key"><code>touchpad</code></th><td data-label="Shipped value"><code>new-window -c ~</code></td><td data-label="Plain meaning">Tmux prefix, then the detected or built-in window key. With no detected binding this is prefix+<code>c</code>; the <code>~</code> argument is not independently sent to tmux.</td></tr>
+<tr id="linux-p2-classic-r14"><th scope="row" data-label="Key"><code>ps</code></th><td data-label="Shipped value"><code>profile:next</code></td><td data-label="Plain meaning">Cycle profiles.</td></tr>
+<tr id="linux-p2-classic-r15"><th scope="row" data-label="Key"><code>mute</code></th><td data-label="Shipped value"><code>&quot;&quot;</code></td><td data-label="Plain meaning">Unmapped.</td></tr>
+<tr id="linux-p2-classic-r16"><th scope="row" data-label="Key">D-pad</th><td data-label="Shipped value"><code>repeat:up</code>, <code>repeat:down</code>, <code>repeat:left</code>, <code>repeat:right</code></td><td data-label="Plain meaning">Repeating arrow keys.</td></tr>
+<tr id="linux-p2-classic-r17"><th scope="row" data-label="Key">Every other <code>_long</code></th><td data-label="Shipped value"><code>&quot;&quot;</code></td><td data-label="Plain meaning">No long-press override.</td></tr>
+</tbody>
+</table>
+</div>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[profile_1]</span>
+<span class="a">cross</span> = <span class="s">&quot;enter&quot;</span>
+<span class="a">circle</span> = <span class="s">&quot;escape&quot;</span>
+<span class="a">square</span> = <span class="s">&quot;new-window&quot;</span>
+<span class="a">triangle</span> = <span class="s">&quot;tab&quot;</span>
+<span class="a">l1</span> = <span class="s">&quot;previous-window&quot;</span>
+<span class="a">r1</span> = <span class="s">&quot;next-window&quot;</span>
+<span class="a">l2</span> = <span class="s">&quot;hold:ctrl+super&quot;</span>
+<span class="a">r2</span> = <span class="s">&quot;kill-window&quot;</span>
+<span class="a">l2_full</span> = <span class="s">&quot;&quot;</span>
+<span class="a">r2_full</span> = <span class="s">&quot;&quot;</span>
+<span class="a">l3</span> = <span class="s">&quot;launcher:godspeed&quot;</span>
+<span class="a">r3</span> = <span class="s">&quot;ctrl+u&quot;</span>
+<span class="a">share</span> = <span class="s">&quot;&quot;</span>
+<span class="a">options</span> = <span class="s">&quot;&quot;</span>
+<span class="a">ps</span> = <span class="s">&quot;profile:next&quot;</span>
+<span class="a">touchpad</span> = <span class="s">&quot;new-window -c ~&quot;</span>
+<span class="a">mute</span> = <span class="s">&quot;&quot;</span>
+<span class="a">dpad_up</span> = <span class="s">&quot;repeat:up&quot;</span>
+<span class="a">dpad_down</span> = <span class="s">&quot;repeat:down&quot;</span>
+<span class="a">dpad_left</span> = <span class="s">&quot;repeat:left&quot;</span>
+<span class="a">dpad_right</span> = <span class="s">&quot;repeat:right&quot;</span></code></pre>
+</div>
+<h3 id="windows-defaults">Windows defaults <a class="anchor" href="mapping.html#windows-defaults" aria-label="Link to “Windows defaults”">#</a></h3>
+<p>Windows P1 inherits the same <strong>classic</strong> table shown immediately above, and ships <code>profiles = 4</code>; absent <code>[profile_1]</code> through <code>[profile_3]</code> tables resolve to classic as well. All long actions and both full-trigger actions default to empty. <code>[buttons]</code> can override the classic entries.</p>
+<p>Windows also has fixed behavior around the mapper:</p>
+<ul>
+<li>A DualSense mute-button edge always toggles the system microphone through Core Audio, independently of the <code>mute</code> mapping. If a mapping is also set, both behaviors occur.</li>
+<li>Touchpad cursor sensitivity defaults to <code>10.0</code>, acceleration is off, and an empty <code>touchpad</code> mapping falls back to left click while the touchpad cursor is enabled.</li>
+<li><code>[gyro]</code>, Linux profile-specific lightbar colors, profile-change rumble, <code>workspace:</code>, <code>hypr:</code>, and direct <code>tmux:</code> commands do not provide their Linux behavior on Windows.</li>
+</ul>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">cross</span> = <span class="s">&quot;enter&quot;</span>
+<span class="a">circle</span> = <span class="s">&quot;escape&quot;</span>
+<span class="a">square</span> = <span class="s">&quot;new-window&quot;</span>
+<span class="a">triangle</span> = <span class="s">&quot;tab&quot;</span>
+<span class="a">l1</span> = <span class="s">&quot;previous-window&quot;</span>
+<span class="a">r1</span> = <span class="s">&quot;next-window&quot;</span>
+<span class="a">l2</span> = <span class="s">&quot;hold:ctrl+super&quot;</span>
+<span class="a">r2</span> = <span class="s">&quot;kill-window&quot;</span>
+<span class="a">l2_full</span> = <span class="s">&quot;&quot;</span>
+<span class="a">r2_full</span> = <span class="s">&quot;&quot;</span>
+<span class="a">l3</span> = <span class="s">&quot;launcher:godspeed&quot;</span>
+<span class="a">r3</span> = <span class="s">&quot;ctrl+u&quot;</span>
+<span class="a">share</span> = <span class="s">&quot;&quot;</span>
+<span class="a">options</span> = <span class="s">&quot;&quot;</span>
+<span class="a">ps</span> = <span class="s">&quot;profile:next&quot;</span>
+<span class="a">touchpad</span> = <span class="s">&quot;new-window -c ~&quot;</span>
+<span class="a">mute</span> = <span class="s">&quot;&quot;</span>
+<span class="a">dpad_up</span> = <span class="s">&quot;repeat:up&quot;</span>
+<span class="a">dpad_down</span> = <span class="s">&quot;repeat:down&quot;</span>
+<span class="a">dpad_left</span> = <span class="s">&quot;repeat:left&quot;</span>
+<span class="a">dpad_right</span> = <span class="s">&quot;repeat:right&quot;</span></code></pre>
+</div>
+</section>
+<section class="doc-sec" aria-labelledby="action-grammar-reference">
+<h2 id="action-grammar-reference">Action grammar reference <a class="anchor" href="mapping.html#action-grammar-reference" aria-label="Link to “Action grammar reference”">#</a></h2>
+<p>omegaG tries each non-empty value in the implementation order below. Tmux-name lookup and Claude-action lookup come before explicit prefixes. Prefer the explicit <code>text:</code>, <code>line:</code>, <code>tmux:</code>, or <code>macro:</code> forms when a literal could be confused with an action name.</p>
+<p>Unless a subsection says otherwise, the action fires on controller-button <strong>press</strong>. It is a one-shot action; holding the controller button does not repeat it. A short action with <code>_long</code> is the exception and fires on release. Commands and timed work run off the controller input path, preserving queued action order.</p>
+<h3 id="empty-unmapped">Empty: unmapped <a class="anchor" href="mapping.html#empty-unmapped" aria-label="Link to “Empty: unmapped”">#</a></h3>
+<p class="sig"><strong class="k">Syntax:</strong> <code>&quot;&quot;</code>. <strong class="k">OS:</strong> Linux and Windows. The empty string resolves to no action. There is no warning and no timing.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">share</span> = <span class="s">&quot;&quot;</span>
+<span class="a">options</span> = <span class="s">&quot;&quot;</span></code></pre>
+</div>
+<p>A special touchpad fallback remains: an unmapped physical pad click generates a left click when the touchpad cursor is enabled. Disable cursor motion, clear the physical click, and clear the P1 shipped long-click action to make the pad click inert:</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">touchpad</span> = <span class="s">&quot;&quot;</span>
+<span class="a">touchpad_long</span> = <span class="s">&quot;&quot;</span>
+
+<span class="t">[touchpad]</span>
+<span class="a">enabled</span> = <span class="n">false</span></code></pre>
+</div>
+<h3 id="tmux-action-names">Tmux action names <a class="anchor" href="mapping.html#tmux-action-names" aria-label="Link to “Tmux action names”">#</a></h3>
+<p class="sig"><strong class="k">Syntax:</strong> an action name such as <code>next-window</code>, or one of the recognized names with arguments. <strong class="k">Fire:</strong> key sequence on press. <strong class="k">Timing:</strong> prefix combo, 19 ms if multi-key, 10 ms between prefix and action combo. <strong class="k">OS:</strong> Linux and Windows, with native tmux detection on Linux and WSL probing on Windows.</p>
+<p>Detection reads the running server's prefix and prefix-table bindings, plus tmux configuration as a fallback. With <code>[tmux] auto_detect = true</code>, the detected prefix wins over the configured prefix. The configured <code>[tmux] prefix</code> is used otherwise; if that value is invalid, Ctrl+B is used.</p>
+<p>After detection, the built-in action table supplies these fallbacks:</p>
+<div class="table-wrap">
+<table class="cols-2">
+<thead><tr><th scope="col">Action</th><th scope="col">Key after prefix</th></tr></thead>
+<tbody>
+<tr id="tmux-action-names-r1"><th scope="row" data-label="Action"><code>previous-window</code>, <code>next-window</code></th><td data-label="Key after prefix"><code>p</code>, <code>n</code></td></tr>
+<tr id="tmux-action-names-r2"><th scope="row" data-label="Action"><code>new-window</code>, <code>new-window -c ~</code>, <code>new-window -c ~/</code>, <code>new-window -c $HOME</code>, <code>new-window -c &quot;$HOME&quot;</code></th><td data-label="Key after prefix"><code>c</code></td></tr>
+<tr id="tmux-action-names-r3"><th scope="row" data-label="Action"><code>kill-window</code></th><td data-label="Key after prefix">Shift+7</td></tr>
+<tr id="tmux-action-names-r4"><th scope="row" data-label="Action"><code>copy-mode</code>, <code>last-pane</code>, <code>last-window</code>, <code>detach-client</code></th><td data-label="Key after prefix"><code>[</code>, <code>;</code>, <code>l</code>, <code>d</code></td></tr>
+<tr id="tmux-action-names-r5"><th scope="row" data-label="Action"><code>resize-pane -Z</code>, <code>select-pane</code></th><td data-label="Key after prefix"><code>z</code>, <code>o</code></td></tr>
+<tr id="tmux-action-names-r6"><th scope="row" data-label="Action"><code>split-window -h</code>, <code>split-window -h -c</code></th><td data-label="Key after prefix">Shift+5</td></tr>
+<tr id="tmux-action-names-r7"><th scope="row" data-label="Action"><code>split-window -v</code>, <code>split-window -v -c</code></th><td data-label="Key after prefix">Shift+apostrophe</td></tr>
+</tbody>
+</table>
+</div>
+<p>A detected exact match wins; for an unrecognized full argument string, the detector can try the first whitespace-delimited command name. An action absent from both sources is unmapped if it is not valid in another grammar form. To execute an arbitrary tmux CLI command rather than send a binding, use <code>tmux:</code>.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">l1</span> = <span class="s">&quot;previous-window&quot;</span>
+<span class="a">r1</span> = <span class="s">&quot;next-window&quot;</span>
+<span class="a">square</span> = <span class="s">&quot;copy-mode&quot;</span></code></pre>
+</div>
+<h3 id="claude-code-action-names">Claude Code action names <a class="anchor" href="mapping.html#claude-code-action-names" aria-label="Link to “Claude Code action names”">#</a></h3>
+<p class="sig"><strong class="k">Syntax:</strong> the action-name string found in <code>~/.claude/keybindings.json</code>, such as <code>chat:cycleMode</code>. <strong class="k">Fire:</strong> its configured one- or multi-chord binding on press. <strong class="k">Timing:</strong> 19 ms per multi-key combo and 10 ms between chords. <strong class="k">OS:</strong> Linux reads the file natively; Windows reads it through WSL.</p>
+<p>There is no hardcoded Claude-action fallback. A missing or malformed action cannot resolve and leads to <code>unknown button mapping &quot;...&quot;</code>.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">share</span> = <span class="s">&quot;chat:cycleMode&quot;</span>
+<span class="a">options</span> = <span class="s">&quot;chat:externalEditor&quot;</span></code></pre>
+</div>
+<h3 id="launcher"><code>launcher:</code> <a class="anchor" href="mapping.html#launcher" aria-label="Link to “launcher:”">#</a></h3>
+<p class="sig"><strong class="k">Syntax:</strong> <code>launcher:&lt;name&gt;</code>, with <code>[launchers.&lt;name&gt;] text</code> and optional <code>enter</code>. <strong class="k">Fire:</strong> text on press, then optional Enter. <strong class="k">Timing:</strong> text first; when <code>enter = true</code>, wait <strong>16 ms</strong>, press Enter, wait <strong>10 ms</strong>, release Enter. <strong class="k">OS:</strong> both.</p>
+<p>The built-in <code>godspeed</code> action is available without configuration and types <code>| godspeed</code> followed by Enter. A same-named configured entry in <code>[launchers.godspeed]</code> overrides it. A launcher name must exist and its text must be non-empty or the mapping is rejected.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">share</span> = <span class="s">&quot;launcher:review&quot;</span>
+<span class="a">l3</span> = <span class="s">&quot;launcher:godspeed&quot;</span>
+
+<span class="t">[launchers.review]</span>
+<span class="a">text</span> = <span class="s">&quot;Review the current changes.&quot;</span>
+<span class="a">enter</span> = <span class="n">true</span></code></pre>
+</div>
+<h3 id="macro"><code>macro:</code> <a class="anchor" href="mapping.html#macro" aria-label="Link to “macro:”">#</a></h3>
+<p class="sig"><strong class="k">Syntax:</strong> <code>macro:&lt;steps&gt;</code>; explicitly sequenced key-down, key-up, sleeps, and literal text. <strong class="k">Fire:</strong> on press unless used as a long action. <strong class="k">Timing:</strong> exactly the listed operations; no implicit waits, and no delay after plain text except a requested <code>~N</code>. <strong class="k">OS:</strong> both.</p>
+<div class="table-wrap">
+<table class="cols-3">
+<thead><tr><th scope="col">Step</th><th scope="col">Effect</th><th scope="col">Rules</th></tr></thead>
+<tbody>
+<tr id="macro-r1"><th scope="row" data-label="Step"><code>+KEY</code></th><td data-label="Effect">Press one key</td><td data-label="Rules">Exactly one resolved key; <code>+ctrl+a</code> is not one step. Use separate <code>+ctrl +a</code>.</td></tr>
+<tr id="macro-r2"><th scope="row" data-label="Step"><code>-KEY</code></th><td data-label="Effect">Release one key</td><td data-label="Rules">Same one-key rule.</td></tr>
+<tr id="macro-r3"><th scope="row" data-label="Step"><code>~N</code></th><td data-label="Effect">Sleep N milliseconds</td><td data-label="Rules">Integer 0 through 5000.</td></tr>
+<tr id="macro-r4"><th scope="row" data-label="Step"><code>&quot;text&quot;</code></th><td data-label="Effect">Type literal text</td><td data-label="Rules">Only <code>\&quot;</code> and <code>\\</code> escapes are accepted in the macro grammar.</td></tr>
+</tbody>
+</table>
+</div>
+<p>Macro-grammar quotes occur inside a TOML string. TOML literal strings (single quotes) are often easier to read than escaping every double quote. Any keys still down at the end are automatically released in reverse order. A malformed step makes this mapping unmapped and logs the first bad token.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="c"># F5 down, 100 ms pause, F5 up.</span>
+<span class="a">share</span> = <span class="s">&quot;macro:+f5 ~100 -f5&quot;</span>
+<span class="c"># Type the exact text, then hold Enter for 15 ms.</span>
+<span class="a">options</span> = <span class="s">'macro:&quot;/model sonnet&quot; +enter ~15 -enter'</span>
+<span class="c"># Quotes and a literal backslash in typed text.</span>
+<span class="a">r3</span> = <span class="s">'macro:&quot;say \&quot;hello\&quot; at C:\\work&quot;'</span></code></pre>
+</div>
+<h3 id="workspaceprevnextmin-max"><code>workspace:prev|next[:MIN-MAX]</code> <a class="anchor" href="mapping.html#workspaceprevnextmin-max" aria-label="Link to “workspace:prev|next[:MIN-MAX]”">#</a></h3>
+<p class="sig"><strong class="k">Syntax:</strong> <code>workspace:prev</code>, <code>workspace:next</code>, or either with <code>:&lt;MIN&gt;-&lt;MAX&gt;</code>. <strong class="k">Default:</strong> <code>1-5</code>. <strong class="k">Fire:</strong> synchronously query Hyprland and dispatch the computed workspace; the queued worker does not process a later action until those calls return. <strong class="k">OS:</strong> Linux with Hyprland only; on Windows it parses but execution logs a warning.</p>
+<p>Inside the range, next adds one and prev subtracts one; next at MAX wraps to MIN and prev at MIN wraps to MAX. From any workspace outside it, next goes to MIN and prev goes to MAX. MIN must be positive and MAX must be at least MIN. This moves among numbered workspaces rather than sending a desktop keyboard shortcut.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">l1</span> = <span class="s">&quot;workspace:prev:1-5&quot;</span>
+<span class="a">r1</span> = <span class="s">&quot;workspace:next:1-5&quot;</span>
+<span class="a">l2_full</span> = <span class="s">&quot;workspace:next:2-8&quot;</span></code></pre>
+</div>
+<h3 id="text"><code>text:</code> <a class="anchor" href="mapping.html#text" aria-label="Link to “text:”">#</a></h3>
+<p class="sig"><strong class="k">Syntax:</strong> <code>text:&lt;literal&gt;</code>, non-empty. <strong class="k">Fire:</strong> all text on press; no Enter and no 16 ms delay. <strong class="k">OS:</strong> both. Linux uses the active-layout virtual keyboard and a Unicode text helper fallback; Windows sends Unicode input.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">share</span> = <span class="s">&quot;text:Signed-off-by: Ada &lt;ada@example.test&gt;&quot;</span>
+<span class="a">options</span> = <span class="s">&quot;text:- leading dashes stay literal&quot;</span></code></pre>
+</div>
+<h3 id="line"><code>line:</code> <a class="anchor" href="mapping.html#line" aria-label="Link to “line:”">#</a></h3>
+<p class="sig"><strong class="k">Syntax:</strong> <code>line:&lt;literal&gt;</code>, non-empty. <strong class="k">Fire:</strong> literal text plus Enter on press. <strong class="k">Timing:</strong> <strong>16 ms after text</strong>, then Enter down, <strong>10 ms</strong>, Enter up. <strong class="k">OS:</strong> both.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">triangle</span> = <span class="s">&quot;line:/status&quot;</span>
+<span class="a">square</span> = <span class="s">&quot;line:cargo check&quot;</span></code></pre>
+</div>
+<h3 id="hold-and-holdmouse"><code>hold:</code> and <code>hold:mouse:</code> <a class="anchor" href="mapping.html#hold-and-holdmouse" aria-label="Link to “hold: and hold:mouse:”">#</a></h3>
+<p class="sig"><strong class="k">Syntax:</strong> <code>hold:&lt;combo&gt;</code> or <code>hold:mouse:left|right|middle</code>. <strong class="k">Press:</strong> hold every parsed combo key (in listed order) or hold the mouse button. <strong class="k">Release:</strong> release held keyboard keys in reverse order or release the mouse button. <strong class="k">Repeat:</strong> none while held. <strong class="k">OS:</strong> both.</p>
+<p>This is push-to-talk and drag behavior, not a toggle. Disconnecting or stopping a session forces outstanding holds to be released. A base <code>hold:</code> cannot use a <code>_long</code> override.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">l2</span> = <span class="s">&quot;hold:ctrl+super&quot;</span>
+<span class="a">r2</span> = <span class="s">&quot;hold:mouse:left&quot;</span></code></pre>
+</div>
+<h3 id="repeat"><code>repeat:</code> <a class="anchor" href="mapping.html#repeat" aria-label="Link to “repeat:”">#</a></h3>
+<p class="sig"><strong class="k">Syntax:</strong> <code>repeat:&lt;combo&gt;</code>. <strong class="k">Fire:</strong> the first input frame only marks the press pending; if it is still held on the next frame, the combo fires once. It then fires after <strong>300 ms</strong> from the original press and every <strong>100 ms</strong> while held. <strong class="k">Release:</strong> repeating stops. <strong class="k">OS:</strong> both.</p>
+<p>The two-frame confirmation filters one-frame D-pad glitches. Ordinary key release follows the usual combo timing at each fire. A base <code>repeat:</code> cannot use a <code>_long</code> override.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">dpad_up</span> = <span class="s">&quot;repeat:up&quot;</span>
+<span class="a">dpad_down</span> = <span class="s">&quot;repeat:down&quot;</span>
+<span class="a">dpad_left</span> = <span class="s">&quot;repeat:left&quot;</span>
+<span class="a">dpad_right</span> = <span class="s">&quot;repeat:right&quot;</span></code></pre>
+</div>
+<h3 id="seq"><code>seq:</code> <a class="anchor" href="mapping.html#seq" aria-label="Link to “seq:”">#</a></h3>
+<p class="sig"><strong class="k">Syntax:</strong> <code>seq:&lt;combo&gt; &lt;combo&gt; ...</code>; at least two valid combos are required. <strong class="k">Fire:</strong> each chord in order on press. <strong class="k">Timing:</strong> each multi-key chord stays down <strong>19 ms</strong>, with a <strong>10 ms gap between chords</strong>. <strong class="k">OS:</strong> both.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">share</span> = <span class="s">&quot;seq:ctrl+k ctrl+c&quot;</span>
+<span class="a">options</span> = <span class="s">&quot;seq:ctrl+shift+p enter&quot;</span></code></pre>
+</div>
+<h3 id="bare-combo">Bare combo <a class="anchor" href="mapping.html#bare-combo" aria-label="Link to “Bare combo”">#</a></h3>
+<p class="sig"><strong class="k">Syntax:</strong> any one accepted key or <code>+</code>-joined chord without a grammar prefix, for example <code>ctrl+shift+b</code>, <code>C-b</code>, <code>&amp;</code>, or <code>kpenter</code>. <strong class="k">Fire:</strong> press all listed keys, hold for <strong>19 ms</strong> when there is more than one, release in listed order. A single key goes down then immediately up. <strong class="k">OS:</strong> both.</p>
+<p>Modifiers are not reordered for you, so write them first. Key names are documented below.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">square</span> = <span class="s">&quot;ctrl+shift+b&quot;</span>
+<span class="a">share</span> = <span class="s">&quot;alt+tab&quot;</span>
+<span class="a">r3</span> = <span class="s">&quot;ctrl+u&quot;</span></code></pre>
+</div>
+<h3 id="bare-multi-token-sequence">Bare multi-token sequence <a class="anchor" href="mapping.html#bare-multi-token-sequence" aria-label="Link to “Bare multi-token sequence”">#</a></h3>
+<p class="sig"><strong class="k">Syntax:</strong> <code>&lt;combo&gt; &lt;combo&gt; ...</code> without <code>seq:</code>; every whitespace-separated token must resolve as a combo. <strong class="k">Fire and timing:</strong> identical to <code>seq:</code>. <strong class="k">OS:</strong> both.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">options</span> = <span class="s">&quot;ctrl+x ctrl+s&quot;</span>
+<span class="a">share</span> = <span class="s">&quot;ctrl+shift+p enter&quot;</span></code></pre>
+</div>
+<h3 id="exec"><code>exec:</code> <a class="anchor" href="mapping.html#exec" aria-label="Link to “exec:”">#</a></h3>
+<p class="sig"><strong class="k">Syntax:</strong> <code>exec:&lt;program&gt; &lt;arguments...&gt;</code>. Quotes and backslashes split arguments with shell-style quoting, but <strong>no shell runs</strong>: no environment expansion, pipes, redirection, wildcard expansion, or command substitution. <strong class="k">Fire:</strong> spawn detached on press, with null standard I/O; action execution does not wait for program exit. <strong class="k">OS:</strong> both (<code>CreateProcess</code> process on Windows, normal program execution on Linux).</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">options</span> = <span class="s">&quot;exec:kitty --single-instance&quot;</span>
+<span class="a">share</span> = <span class="s">'exec:notify-send &quot;Controller&quot; &quot;Share pressed&quot;'</span></code></pre>
+</div>
+<h3 id="sh"><code>sh:</code> <a class="anchor" href="mapping.html#sh" aria-label="Link to “sh:”">#</a></h3>
+<p class="sig"><strong class="k">Syntax:</strong> <code>sh:&lt;command&gt;</code>, non-empty. <strong class="k">Fire:</strong> a detached shell command on press; not waited on. <strong class="k">OS:</strong> both, using <code>sh -c</code> on Linux and <code>cmd /C</code> on Windows. Use shell operators here, not in <code>exec:</code>.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">options</span> = <span class="s">&quot;sh:notify-send \&quot;omegaG\&quot; \&quot;Screenshot requested\&quot;&quot;</span>
+<span class="a">share</span> = <span class="s">&quot;sh:printf '%s\\n' \&quot;$HOME\&quot; &gt; /tmp/ds4cc-example.txt&quot;</span></code></pre>
+</div>
+<h3 id="hypr"><code>hypr:</code> <a class="anchor" href="mapping.html#hypr" aria-label="Link to “hypr:”">#</a></h3>
+<p class="sig"><strong class="k">Syntax:</strong> <code>hypr:&lt;dispatcher args&gt;</code>. <strong class="k">Fire:</strong> detached <code>hyprctl dispatch &lt;args&gt;</code> on press, without a shell. <strong class="k">OS:</strong> Linux with Hyprland; on Windows an action warning is logged instead.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">l1</span> = <span class="s">&quot;hypr:workspace e-1&quot;</span>
+<span class="a">r1</span> = <span class="s">&quot;hypr:workspace e+1&quot;</span>
+<span class="a">r2</span> = <span class="s">&quot;hypr:killactive&quot;</span></code></pre>
+</div>
+<h3 id="tmux"><code>tmux:</code> <a class="anchor" href="mapping.html#tmux" aria-label="Link to “tmux:”">#</a></h3>
+<p class="sig"><strong class="k">Syntax:</strong> <code>tmux:&lt;arguments&gt;</code> split as argv, without a shell. <strong class="k">Fire:</strong> detached <code>tmux &lt;arguments&gt;</code> on press. <strong class="k">OS:</strong> Linux; on Windows execution logs an unsupported warning. Use this to run a command directly; use a bare tmux action name to send a prefix-bound keystroke.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">square</span> = <span class="s">&quot;tmux:new-window -c ~&quot;</span>
+<span class="a">share</span> = <span class="s">'tmux:display-message &quot;hello from omegaG&quot;'</span></code></pre>
+</div>
+<h3 id="mouse"><code>mouse:</code> <a class="anchor" href="mapping.html#mouse" aria-label="Link to “mouse:”">#</a></h3>
+<p class="sig"><strong class="k">Syntax:</strong> <code>mouse:left</code>, <code>mouse:right</code>, or <code>mouse:middle</code>. <strong class="k">Fire:</strong> mouse down then immediately up on controller press (no fixed sleep). <strong class="k">OS:</strong> both. Use <code>hold:mouse:left</code> for drag instead.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">touchpad</span> = <span class="s">&quot;mouse:left&quot;</span>
+<span class="a">share</span> = <span class="s">&quot;mouse:right&quot;</span>
+<span class="a">options</span> = <span class="s">&quot;mouse:middle&quot;</span></code></pre>
+</div>
+<h3 id="rumble"><code>rumble:</code> <a class="anchor" href="mapping.html#rumble" aria-label="Link to “rumble:”">#</a></h3>
+<p class="sig"><strong class="k">Syntax:</strong> <code>rumble:&lt;left&gt;,&lt;right&gt;,&lt;ms&gt;</code>; exactly two motor strengths of <strong>0–255</strong> and a non-negative millisecond integer. <strong class="k">Fire:</strong> one rumble effect on press. <strong class="k">OS:</strong> Linux kernel force feedback; on Windows <code>Action::Rumble</code> performs no feedback. Left is the heavy/strong motor, right the light/weak motor. The Linux kernel effect caps at <strong>65535 ms</strong>.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">r2_full</span> = <span class="s">&quot;rumble:0,96,60&quot;</span>
+<span class="a">l2_full</span> = <span class="s">&quot;rumble:160,160,250&quot;</span></code></pre>
+</div>
+<h3 id="profile"><code>profile:</code> <a class="anchor" href="mapping.html#profile" aria-label="Link to “profile:”">#</a></h3>
+<p class="sig"><strong class="k">Syntax:</strong> <code>profile:next</code>, <code>profile:prev</code>, or <code>profile:N</code> where N is one-based. <strong class="k">Fire:</strong> switch on press, wrapping next/prev among the enabled <code>profiles</code>. <strong class="k">OS:</strong> both. Selecting the current profile changes nothing and gives no switch rumble. Selecting an unavailable profile logs a warning and does nothing. Profile actions cannot be the <code>_long</code> action.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">ps</span> = <span class="s">&quot;profile:next&quot;</span>
+<span class="a">share</span> = <span class="s">&quot;profile:1&quot;</span>
+<span class="a">options</span> = <span class="s">&quot;profile:2&quot;</span></code></pre>
+</div>
+<h3 id="mictoggle"><code>mic:toggle</code> <a class="anchor" href="mapping.html#mictoggle" aria-label="Link to “mic:toggle”">#</a></h3>
+<p class="sig"><strong class="k">Syntax:</strong> exactly <code>mic:toggle</code>. <strong class="k">Fire:</strong> toggle the default capture-source mute on press. <strong class="k">OS:</strong> both; Linux uses <code>pactl</code>, falling back to <code>wpctl</code>, Windows uses Core Audio. On Windows the physical DualSense mute button already has a fixed toggle, so avoid mapping it to this action or the same press toggles twice.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">mute</span> = <span class="s">&quot;mic:toggle&quot;</span></code></pre>
+</div>
+</section>
+<section class="doc-sec" aria-labelledby="key-names">
+<h2 id="key-names">Key names <a class="anchor" href="mapping.html#key-names" aria-label="Link to “Key names”">#</a></h2>
+<p>Names are ASCII case-insensitive in <code>+</code> combos and ordinary named-key notation. Put modifiers before the final key; names are not rearranged automatically.</p>
+<h3 id="modifiers-navigation-editing-and-system-keys">Modifiers, navigation, editing, and system keys <a class="anchor" href="mapping.html#modifiers-navigation-editing-and-system-keys" aria-label="Link to “Modifiers, navigation, editing, and system keys”">#</a></h3>
+<div class="table-wrap">
+<table class="cols-2">
+<thead><tr><th scope="col">Meaning</th><th scope="col">Accepted names/aliases</th></tr></thead>
+<tbody>
+<tr id="modifiers-navigation-editing-and-system-keys-r1"><th scope="row" data-label="Meaning">Ctrl (generic/left)</th><td data-label="Accepted names/aliases"><code>ctrl</code>, <code>control</code>, <code>VK_CONTROL</code>, <code>VK_LCONTROL</code></td></tr>
+<tr id="modifiers-navigation-editing-and-system-keys-r2"><th scope="row" data-label="Meaning">Alt (generic/left)</th><td data-label="Accepted names/aliases"><code>alt</code>, <code>VK_MENU</code>, <code>VK_LMENU</code></td></tr>
+<tr id="modifiers-navigation-editing-and-system-keys-r3"><th scope="row" data-label="Meaning">Shift (generic/left)</th><td data-label="Accepted names/aliases"><code>shift</code>, <code>VK_SHIFT</code>, <code>VK_LSHIFT</code></td></tr>
+<tr id="modifiers-navigation-editing-and-system-keys-r4"><th scope="row" data-label="Meaning">Super/Windows/Command position</th><td data-label="Accepted names/aliases"><code>super</code>, <code>win</code>, <code>windows</code>, <code>meta</code>, <code>VK_LWIN</code></td></tr>
+<tr id="modifiers-navigation-editing-and-system-keys-r5"><th scope="row" data-label="Meaning">Right Ctrl</th><td data-label="Accepted names/aliases"><code>rctrl</code>, <code>rightctrl</code>, <code>rightcontrol</code>, <code>VK_RCONTROL</code></td></tr>
+<tr id="modifiers-navigation-editing-and-system-keys-r6"><th scope="row" data-label="Meaning">Right Alt / AltGr</th><td data-label="Accepted names/aliases"><code>ralt</code>, <code>altgr</code>, <code>rightalt</code>, <code>rightmenu</code>, <code>VK_RMENU</code></td></tr>
+<tr id="modifiers-navigation-editing-and-system-keys-r7"><th scope="row" data-label="Meaning">Right Shift</th><td data-label="Accepted names/aliases"><code>rshift</code>, <code>rightshift</code>, <code>VK_RSHIFT</code></td></tr>
+<tr id="modifiers-navigation-editing-and-system-keys-r8"><th scope="row" data-label="Meaning">Right Super</th><td data-label="Accepted names/aliases"><code>rsuper</code>, <code>rwin</code>, <code>rightsuper</code>, <code>rightwin</code>, <code>VK_RWIN</code></td></tr>
+<tr id="modifiers-navigation-editing-and-system-keys-r9"><th scope="row" data-label="Meaning">Enter</th><td data-label="Accepted names/aliases"><code>enter</code>, <code>return</code>, <code>VK_RETURN</code></td></tr>
+<tr id="modifiers-navigation-editing-and-system-keys-r10"><th scope="row" data-label="Meaning">Escape, Tab, Space</th><td data-label="Accepted names/aliases"><code>escape</code>, <code>esc</code>, <code>VK_ESCAPE</code>; <code>tab</code>, <code>VK_TAB</code>; <code>space</code>, <code>VK_SPACE</code></td></tr>
+<tr id="modifiers-navigation-editing-and-system-keys-r11"><th scope="row" data-label="Meaning">Backspace, Delete, Clear</th><td data-label="Accepted names/aliases"><code>backspace</code>, <code>bspace</code>, <code>VK_BACK</code>; <code>delete</code>, <code>del</code>, <code>VK_DELETE</code>; <code>clear</code>, <code>VK_CLEAR</code></td></tr>
+<tr id="modifiers-navigation-editing-and-system-keys-r12"><th scope="row" data-label="Meaning">Arrows</th><td data-label="Accepted names/aliases"><code>up</code>, <code>down</code>, <code>left</code>, <code>right</code>; <code>VK_UP</code>, <code>VK_DOWN</code>, <code>VK_LEFT</code>, <code>VK_RIGHT</code></td></tr>
+<tr id="modifiers-navigation-editing-and-system-keys-r13"><th scope="row" data-label="Meaning">Home, End, Page Up, Page Down, Insert</th><td data-label="Accepted names/aliases"><code>home</code>, <code>VK_HOME</code>; <code>end</code>, <code>VK_END</code>; <code>pageup</code>, <code>pgup</code>, <code>VK_PRIOR</code>; <code>pagedown</code>, <code>pgdn</code>, <code>VK_NEXT</code>; <code>insert</code>, <code>ins</code>, <code>VK_INSERT</code></td></tr>
+<tr id="modifiers-navigation-editing-and-system-keys-r14"><th scope="row" data-label="Meaning">Print Screen, Scroll Lock, Pause</th><td data-label="Accepted names/aliases"><code>printscreen</code>, <code>prtsc</code>, <code>VK_SNAPSHOT</code>; <code>scrolllock</code>, <code>VK_SCROLL</code>; <code>pause</code>, <code>VK_PAUSE</code></td></tr>
+<tr id="modifiers-navigation-editing-and-system-keys-r15"><th scope="row" data-label="Meaning">Caps Lock, Num Lock</th><td data-label="Accepted names/aliases"><code>capslock</code>, <code>VK_CAPITAL</code>; <code>numlock</code>, <code>VK_NUMLOCK</code></td></tr>
+<tr id="modifiers-navigation-editing-and-system-keys-r16"><th scope="row" data-label="Meaning">Context menu / Compose position</th><td data-label="Accepted names/aliases"><code>contextmenu</code>, <code>context</code>, <code>menu</code>, <code>apps</code>, <code>compose</code>, <code>VK_APPS</code></td></tr>
+<tr id="modifiers-navigation-editing-and-system-keys-r17"><th scope="row" data-label="Meaning">ISO extra key between left Shift and Z</th><td data-label="Accepted names/aliases"><code>102nd</code>, <code>iso</code>, <code>iso102nd</code>, <code>oem102</code>, <code>lsgt</code>, <code>VK_OEM_102</code></td></tr>
+<tr id="modifiers-navigation-editing-and-system-keys-r18"><th scope="row" data-label="Meaning">Brazilian ABNT extra key</th><td data-label="Accepted names/aliases"><code>ro</code>, <code>abnt</code>, <code>abntc1</code>, <code>VK_ABNT_C1</code></td></tr>
+<tr id="modifiers-navigation-editing-and-system-keys-r19"><th scope="row" data-label="Meaning">Sleep</th><td data-label="Accepted names/aliases"><code>sleep</code>, <code>VK_SLEEP</code></td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="function-keys-and-keypad">Function keys and keypad <a class="anchor" href="mapping.html#function-keys-and-keypad" aria-label="Link to “Function keys and keypad”">#</a></h3>
+<div class="table-wrap">
+<table class="cols-2">
+<thead><tr><th scope="col">Meaning</th><th scope="col">Accepted names/aliases</th></tr></thead>
+<tbody>
+<tr id="function-keys-and-keypad-r1"><th scope="row" data-label="Meaning">F1–F24</th><td data-label="Accepted names/aliases"><code>f1</code>, <code>f2</code>, … <code>f24</code>; also <code>VK_F1</code> through <code>VK_F24</code></td></tr>
+<tr id="function-keys-and-keypad-r2"><th scope="row" data-label="Meaning">Keypad 0–9</th><td data-label="Accepted names/aliases"><code>kp0</code>–<code>kp9</code>, <code>numpad0</code>–<code>numpad9</code>, <code>VK_NUMPAD0</code>–<code>VK_NUMPAD9</code></td></tr>
+<tr id="function-keys-and-keypad-r3"><th scope="row" data-label="Meaning">Keypad addition</th><td data-label="Accepted names/aliases"><code>kpadd</code>, <code>numpadadd</code>, <code>kpplus</code>, <code>VK_ADD</code></td></tr>
+<tr id="function-keys-and-keypad-r4"><th scope="row" data-label="Meaning">Keypad subtraction</th><td data-label="Accepted names/aliases"><code>kpsubtract</code>, <code>numpadsubtract</code>, <code>kpminus</code>, <code>VK_SUBTRACT</code></td></tr>
+<tr id="function-keys-and-keypad-r5"><th scope="row" data-label="Meaning">Keypad multiplication</th><td data-label="Accepted names/aliases"><code>kpmultiply</code>, <code>numpadmultiply</code>, <code>kpstar</code>, <code>VK_MULTIPLY</code></td></tr>
+<tr id="function-keys-and-keypad-r6"><th scope="row" data-label="Meaning">Keypad division</th><td data-label="Accepted names/aliases"><code>kpdivide</code>, <code>numpaddivide</code>, <code>kpslash</code>, <code>VK_DIVIDE</code></td></tr>
+<tr id="function-keys-and-keypad-r7"><th scope="row" data-label="Meaning">Keypad decimal point</th><td data-label="Accepted names/aliases"><code>kpdecimal</code>, <code>numpaddecimal</code>, <code>kpdot</code>, <code>VK_DECIMAL</code></td></tr>
+<tr id="function-keys-and-keypad-r8"><th scope="row" data-label="Meaning">Keypad Enter</th><td data-label="Accepted names/aliases"><code>kpenter</code>, <code>numpadenter</code> (no <code>VK_RETURN</code> numeric alias distinguishes keypad Enter)</td></tr>
+</tbody>
+</table>
+</div>
+<p><code>kpenter</code> has no standalone <code>VK_KPENTER</code> alias; Windows distinguishes it from Return with an extended-key flag, not a different raw code. <code>VK_RETURN</code> and <code>vk:0x0D</code> mean the main Enter key.</p>
+<h3 id="media-browser-and-application-keys">Media, browser, and application keys <a class="anchor" href="mapping.html#media-browser-and-application-keys" aria-label="Link to “Media, browser, and application keys”">#</a></h3>
+<div class="table-wrap">
+<table class="cols-2">
+<thead><tr><th scope="col">Meaning</th><th scope="col">Accepted names/aliases</th></tr></thead>
+<tbody>
+<tr id="media-browser-and-application-keys-r1"><th scope="row" data-label="Meaning">Volume up/down/mute</th><td data-label="Accepted names/aliases"><code>volumeup</code>, <code>volup</code>, <code>VK_VOLUME_UP</code>; <code>volumedown</code>, <code>voldown</code>, <code>VK_VOLUME_DOWN</code>; <code>volumemute</code>, <code>volmute</code>, <code>mute</code>, <code>VK_VOLUME_MUTE</code></td></tr>
+<tr id="media-browser-and-application-keys-r2"><th scope="row" data-label="Meaning">Play/pause</th><td data-label="Accepted names/aliases"><code>playpause</code>, <code>play</code>, <code>mediaplaypause</code>, <code>VK_MEDIA_PLAY_PAUSE</code></td></tr>
+<tr id="media-browser-and-application-keys-r3"><th scope="row" data-label="Meaning">Next/previous media track</th><td data-label="Accepted names/aliases"><code>medianext</code>, <code>nextsong</code>, <code>nexttrack</code>, <code>VK_MEDIA_NEXT_TRACK</code>; <code>mediaprev</code>, <code>previoussong</code>, <code>prevtrack</code>, <code>VK_MEDIA_PREV_TRACK</code></td></tr>
+<tr id="media-browser-and-application-keys-r4"><th scope="row" data-label="Meaning">Stop media</th><td data-label="Accepted names/aliases"><code>mediastop</code>, <code>stopcd</code>, <code>VK_MEDIA_STOP</code></td></tr>
+<tr id="media-browser-and-application-keys-r5"><th scope="row" data-label="Meaning">Browser back/forward/refresh</th><td data-label="Accepted names/aliases"><code>browserback</code>, <code>VK_BROWSER_BACK</code>; <code>browserforward</code>, <code>VK_BROWSER_FORWARD</code>; <code>browserrefresh</code>, <code>refresh</code>, <code>VK_BROWSER_REFRESH</code></td></tr>
+<tr id="media-browser-and-application-keys-r6"><th scope="row" data-label="Meaning">Browser home/search</th><td data-label="Accepted names/aliases"><code>browserhome</code>, <code>homepage</code>, <code>VK_BROWSER_HOME</code>; <code>browsersearch</code>, <code>search</code>, <code>VK_BROWSER_SEARCH</code></td></tr>
+<tr id="media-browser-and-application-keys-r7"><th scope="row" data-label="Meaning">Mail</th><td data-label="Accepted names/aliases"><code>launchmail</code>, <code>mail</code>, <code>VK_LAUNCH_MAIL</code></td></tr>
+<tr id="media-browser-and-application-keys-r8"><th scope="row" data-label="Meaning">Application 1 / My Computer</th><td data-label="Accepted names/aliases"><code>launchapp1</code>, <code>app1</code>, <code>computer</code>, <code>mycomputer</code>, <code>VK_LAUNCH_APP1</code></td></tr>
+<tr id="media-browser-and-application-keys-r9"><th scope="row" data-label="Meaning">Application 2 / Calculator</th><td data-label="Accepted names/aliases"><code>launchapp2</code>, <code>app2</code>, <code>calculator</code>, <code>VK_LAUNCH_APP2</code></td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="characters-punctuation-and-tmux-notation">Characters, punctuation, and tmux notation <a class="anchor" href="mapping.html#characters-punctuation-and-tmux-notation" aria-label="Link to “Characters, punctuation, and tmux notation”">#</a></h3>
+<div class="table-wrap">
+<table class="cols-2">
+<thead><tr><th scope="col">Form</th><th scope="col">Examples and behavior</th></tr></thead>
+<tbody>
+<tr id="characters-punctuation-and-tmux-notation-r1"><th scope="row" data-label="Form"><code>+</code> notation</th><td data-label="Examples and behavior"><code>ctrl+shift+b</code>, <code>Ctrl+B</code>, <code>Shift+7</code>, <code>ralt+q</code>; each part is trimmed and looked up case-insensitively.</td></tr>
+<tr id="characters-punctuation-and-tmux-notation-r2"><th scope="row" data-label="Form">tmux Ctrl notation</th><td data-label="Examples and behavior"><code>C-b</code>, <code>C-7</code>, <code>C-Space</code>, <code>C-Enter</code>, <code>C-Tab</code>, <code>C-F1</code>; a letter becomes lowercase and Ctrl is added. The modifier prefix is case-sensitive. <code>M-C-a</code> adds Alt+Ctrl.</td></tr>
+<tr id="characters-punctuation-and-tmux-notation-r3"><th scope="row" data-label="Form">tmux Alt/Shift notation</th><td data-label="Examples and behavior"><code>M-x</code>, <code>S-Left</code>, <code>M-Up</code>, <code>M-S-7</code>; Alt and/or Shift is added to a named key or character.</td></tr>
+<tr id="characters-punctuation-and-tmux-notation-r4"><th scope="row" data-label="Form">Escaped character</th><td data-label="Examples and behavior"><code>\;</code> produces the semicolon key; a leading backslash is removed before combo parsing.</td></tr>
+<tr id="characters-punctuation-and-tmux-notation-r5"><th scope="row" data-label="Form">Ordinary named punctuation</th><td data-label="Examples and behavior"><code>semicolon</code>/<code>VK_OEM_1</code> (<code>;</code>), <code>leftbracket</code>/<code>VK_OEM_4</code> (<code>[</code>), <code>rightbracket</code>/<code>VK_OEM_6</code> (<code>]</code>), <code>backslash</code>/<code>VK_OEM_5</code> (<code>\</code>), <code>quote</code>/<code>VK_OEM_7</code> (<code>'</code>), <code>slash</code>/<code>VK_OEM_2</code> (<code>/</code>), <code>minus</code>/<code>VK_OEM_MINUS</code> (<code>-</code>), <code>equals</code>/<code>VK_OEM_PLUS</code> (<code>=</code>), <code>comma</code>/<code>VK_OEM_COMMA</code> (<code>,</code>), <code>period</code>/<code>VK_OEM_PERIOD</code> (<code>.</code>), <code>backtick</code>/<code>VK_OEM_3</code> (<code>`</code>).</td></tr>
+<tr id="characters-punctuation-and-tmux-notation-r6"><th scope="row" data-label="Form">Unshifted character</th><td data-label="Examples and behavior"><code>a</code>–<code>z</code>, <code>0</code>–<code>9</code>, and <code>; [ ] \ ' / - = , .</code> and <code>`</code> produce that key. VK codes <code>VK_0</code>–<code>VK_9</code> and <code>VK_A</code>–<code>VK_Z</code> are also accepted. A literal space as a whole combo is Space.</td></tr>
+<tr id="characters-punctuation-and-tmux-notation-r7"><th scope="row" data-label="Form">Uppercase or shifted US character</th><td data-label="Examples and behavior"><code>A</code> becomes Shift+A; <code>&amp;</code> becomes Shift+7; likewise <code>! @ # $ % ^ * ( ) { } | : &quot; &lt; &gt; ? _ + ~</code>.</td></tr>
+<tr id="characters-punctuation-and-tmux-notation-r8"><th scope="row" data-label="Form">Windows name</th><td data-label="Examples and behavior"><code>VK_RETURN</code>, <code>VK_OEM_1</code>, etc., case-insensitive. The complete accepted set is the <code>VK_*</code> alternative listed in the tables above.</td></tr>
+<tr id="characters-punctuation-and-tmux-notation-r9"><th scope="row" data-label="Form">Raw Windows VK code</th><td data-label="Examples and behavior"><code>vk:0x5B</code> (hex) or <code>vk:91</code> (decimal). Only numeric codes represented by omegaG's portable key table resolve.</td></tr>
+</tbody>
+</table>
+</div>
+<p>A <code>+</code> alone is the shifted plus character (<code>Shift+=</code>), not a separator. Single-character symbols use their <strong>US-layout base</strong> in the parser. On Linux, the injector first resolves the actual character through the active xkb layout and adds Shift and/or AltGr as needed; the US mapping is only a fallback. In a Claude Code JSON keybinding, <code>meta+</code> and <code>cmd+</code> are normalized to Alt, unlike a desktop combo where <code>meta</code> means Super.</p>
+<h3 id="linux-keyboard-layout-resolution">Linux keyboard-layout resolution <a class="anchor" href="mapping.html#linux-keyboard-layout-resolution" aria-label="Link to “Linux keyboard-layout resolution”">#</a></h3>
+<p>The active layout is discovered from Hyprland's main keyboard, then <code>XKB_DEFAULT_*</code>, then <code>localectl</code>, with US defaults last. Hyprland layout changes trigger a reload. Directly typed characters are looked up with no modifier, Shift, AltGr, or Shift+AltGr. Dead-key and Compose sequences are not synthesized as a composed character by this lookup.</p>
+<p>For a <code>Key::Char</code>, Linux tries the active xkb layout first and then the known US key. If neither represents the character, that key event is skipped with <code>inject: no active-layout or US key for Char(...); skipped</code>.</p>
+<p>For whole literal text (<code>text:</code>, a <code>line:</code> payload, launcher text, or a macro's quoted text), the virtual keyboard first checks every character in the string. If any character cannot be represented, no partial uinput text is sent; omegaG instead invokes <code>wtype</code> when <code>WAYLAND_DISPLAY</code> is non-empty or <code>xdotool type</code> otherwise. If that path also fails, the log contains <code>launcher: failed to inject text ... through uinput/wtype/xdotool</code>. With a successfully injected <code>line:</code>, Enter is then sent through uinput after the 16 ms guard.</p>
+</section>
+<section class="doc-sec" aria-labelledby="long-press">
+<h2 id="long-press">Long press <a class="anchor" href="mapping.html#long-press" aria-label="Link to “Long press”">#</a></h2>
+<p>Set <code>&lt;button&gt;_long</code> and the top-level <code>long_press_ms</code> (default <strong>750</strong>) to give a button separate short- and long-press actions.</p>
+<div class="table-wrap">
+<table class="cols-2">
+<thead><tr><th scope="col">Outcome</th><th scope="col">Behavior</th></tr></thead>
+<tbody>
+<tr id="long-press-r1"><th scope="row" data-label="Outcome">No <code>_long</code> value (default <code>&quot;&quot;</code>)</th><td data-label="Behavior">Ordinary action fires on press.</td></tr>
+<tr id="long-press-r2"><th scope="row" data-label="Outcome">Released before <code>long_press_ms</code></th><td data-label="Behavior">Ordinary action fires <strong>on release</strong>, not on the original press. A click likewise goes down and up on this release.</td></tr>
+<tr id="long-press-r3"><th scope="row" data-label="Outcome">Still held when elapsed time reaches <code>long_press_ms</code></th><td data-label="Behavior">Long action fires once while still held; subsequent release does not also fire the ordinary action.</td></tr>
+<tr id="long-press-r4"><th scope="row" data-label="Outcome">Base is <code>hold:</code> or <code>repeat:</code></th><td data-label="Behavior"><code>_long</code> is ignored with <code>_long ignored for hold:/repeat: base mapping &quot;...&quot;</code>.</td></tr>
+<tr id="long-press-r5"><th scope="row" data-label="Outcome">Requested long action is <code>hold:</code>, <code>repeat:</code>, or <code>profile:</code></th><td data-label="Behavior">It is ignored with <code>_long requires a fire-once or mouse mapping; ignored &quot;...&quot;</code>.</td></tr>
+</tbody>
+</table>
+</div>
+<p>Valid long actions are fire-once actions (including macros and text) and mouse clicks. Keep base actions fire-once as well. An invalid long action never becomes a fallback short action.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="a">long_press_ms</span> = <span class="n">600</span>
+
+<span class="t">[buttons]</span>
+<span class="a">cross</span> = <span class="s">&quot;ctrl+c&quot;</span>
+<span class="a">cross_long</span> = <span class="s">&quot;ctrl+x&quot;</span>
+<span class="a">square</span> = <span class="s">&quot;text:short&quot;</span>
+<span class="a">square_long</span> = <span class="s">&quot;line:long action submitted&quot;</span></code></pre>
+</div>
+</section>
+<section class="doc-sec" aria-labelledby="profiles-and-feedback">
+<h2 id="profiles-and-feedback">Profiles and feedback <a class="anchor" href="mapping.html#profiles-and-feedback" aria-label="Link to “Profiles and feedback”">#</a></h2>
+<h3 id="profiles-and-fallback">Profiles and fallback <a class="anchor" href="mapping.html#profiles-and-fallback" aria-label="Link to “Profiles and fallback”">#</a></h3>
+<p><code>profiles = N</code> selects <strong>1–5</strong> active profiles, clamped with a warning if out of range. Linux defaults to 2, Windows to 4.</p>
+<div class="table-wrap">
+<table class="cols-3">
+<thead><tr><th scope="col">Profile</th><th scope="col">Config table</th><th scope="col">Missing-table and missing-key fallback</th></tr></thead>
+<tbody>
+<tr id="profiles-and-fallback-r1"><th scope="row" data-label="Profile">P1</th><td data-label="Config table"><code>[buttons]</code></td><td data-label="Missing-table and missing-key fallback">Linux: omp defaults. Windows: classic defaults.</td></tr>
+<tr id="profiles-and-fallback-r2"><th scope="row" data-label="Profile">P2</th><td data-label="Config table"><code>[profile_1]</code></td><td data-label="Missing-table and missing-key fallback">Classic defaults. A present table starts with every classic key and overlays only supplied fields.</td></tr>
+<tr id="profiles-and-fallback-r3"><th scope="row" data-label="Profile">P3</th><td data-label="Config table"><code>[profile_2]</code></td><td data-label="Missing-table and missing-key fallback">Classic defaults, same overlay rule.</td></tr>
+<tr id="profiles-and-fallback-r4"><th scope="row" data-label="Profile">P4</th><td data-label="Config table"><code>[profile_3]</code></td><td data-label="Missing-table and missing-key fallback">Classic defaults, same overlay rule.</td></tr>
+<tr id="profiles-and-fallback-r5"><th scope="row" data-label="Profile">P5</th><td data-label="Config table"><code>[profile_4]</code></td><td data-label="Missing-table and missing-key fallback">Classic defaults, same overlay rule.</td></tr>
+</tbody>
+</table>
+</div>
+<p>A present profile does <strong>not</strong> inherit from P1. On Linux, an absent P1 field uses omp; an absent P2 field uses classic.</p>
+<p><code>PS</code> ships as <code>profile:next</code>. You can also put <code>profile:prev</code> or <code>profile:N</code> on another control. On Linux, the tray <strong>Profile</strong> radio items select directly.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="a">profiles</span> = <span class="n">3</span>
+<span class="a">profile_lightbar</span> = <span class="n">[[255, 140, 0], [40, 140, 255], [150, 70, 240]]</span>
+
+<span class="t">[buttons]</span>
+<span class="a">ps</span> = <span class="s">&quot;profile:next&quot;</span>
+
+<span class="t">[profile_1]</span>
+<span class="a">ps</span> = <span class="s">&quot;profile:next&quot;</span>
+
+<span class="t">[profile_2]</span>
+<span class="a">ps</span> = <span class="s">&quot;profile:prev&quot;</span></code></pre>
+</div>
+<h3 id="player-leds-and-lightbar">Player LEDs and lightbar <a class="anchor" href="mapping.html#player-leds-and-lightbar" aria-label="Link to “Player LEDs and lightbar”">#</a></h3>
+<p>The five player-indicator dots use these shipped masks, indexed P1–P5:</p>
+<div class="table-wrap">
+<table class="cols-3">
+<thead><tr><th scope="col">Profile</th><th scope="col">LED mask</th><th scope="col">Visible pattern</th></tr></thead>
+<tbody>
+<tr id="player-leds-and-lightbar-r1"><th scope="row" data-label="Profile">P1</th><td data-label="LED mask"><code>0x04</code></td><td data-label="Visible pattern">Center dot</td></tr>
+<tr id="player-leds-and-lightbar-r2"><th scope="row" data-label="Profile">P2</th><td data-label="LED mask"><code>0x0A</code></td><td data-label="Visible pattern">Inner pair</td></tr>
+<tr id="player-leds-and-lightbar-r3"><th scope="row" data-label="Profile">P3</th><td data-label="LED mask"><code>0x1B</code></td><td data-label="Visible pattern">Outer four</td></tr>
+<tr id="player-leds-and-lightbar-r4"><th scope="row" data-label="Profile">P4</th><td data-label="LED mask"><code>0x1F</code></td><td data-label="Visible pattern">All five</td></tr>
+<tr id="player-leds-and-lightbar-r5"><th scope="row" data-label="Profile">P5</th><td data-label="LED mask"><code>0x15</code></td><td data-label="Visible pattern">Alternating <code>x-x-x</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>The dots are on/off indicators, not colored zones. Linux <code>profile_lightbar = [[R,G,B], ...]</code> supplies zero-based profile order (P1 first). Missing entries fall back to <code>[lightbar] r/g/b</code>, default orange <code>[255,140,0]</code>. Components are integers 0–255. The two strips beside the touchpad are one RGB lightbar group, not independently addressable LEDs. Linux writes output only when it changes; profile changes update LED and color. <code>profile_lightbar</code> does not drive the Windows lightbar loop.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="a">profile_lightbar</span> = <span class="n">[[255, 80, 0], [0, 100, 255]]</span>
+
+<span class="t">[lightbar]</span>
+<span class="a">r</span> = <span class="n">255</span>
+<span class="a">g</span> = <span class="n">140</span>
+<span class="a">b</span> = <span class="n">0</span></code></pre>
+</div>
+<h3 id="rumble-on-profile-switching">Rumble on profile switching <a class="anchor" href="mapping.html#rumble-on-profile-switching" aria-label="Link to “Rumble on profile switching”">#</a></h3>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[rumble]</span>
+<span class="a">on_profile_switch</span> = <span class="n">true</span></code></pre>
+</div>
+<p>The default is <code>false</code>. On Linux, every actual profile switch—including direct tray selection—adds <code>left=0, right=96, ms=60</code> feedback. A same-profile selection does not. On Windows, this configured switch feedback is not played through the generic action executor. The separate <code>rumble:</code> button action follows the same Linux-only feedback limitation.</p>
+</section>
+<section class="doc-sec" aria-labelledby="cursor-scroll-and-gyro">
+<h2 id="cursor-scroll-and-gyro">Cursor, scroll, and gyro <a class="anchor" href="mapping.html#cursor-scroll-and-gyro" aria-label="Link to “Cursor, scroll, and gyro”">#</a></h2>
+<p>All these tables and keys are optional. Sensitivities multiply movement; larger values generally move or scroll farther per input frame. Dead zones suppress small sensor values; lowering one makes small motions count sooner and increases susceptibility to drift.</p>
+<h3 id="touchpad"><code>[touchpad]</code> <a class="anchor" href="mapping.html#touchpad" aria-label="Link to “[touchpad]”">#</a></h3>
+<div class="table-wrap">
+<table class="cols-3">
+<thead><tr><th scope="col">Key</th><th scope="col">Default</th><th scope="col">Units/effect</th></tr></thead>
+<tbody>
+<tr id="touchpad-r1"><th scope="row" data-label="Key"><code>enabled</code></th><td data-label="Default"><code>true</code></td><td data-label="Units/effect">Enables cursor motion from touch coordinates. The physical click mapping is separate; an empty click falls back to left click while enabled. Touch-coordinate motion is DualSense-only; DS4 touch coordinates are not supported.</td></tr>
+<tr id="touchpad-r2"><th scope="row" data-label="Key"><code>sensitivity</code></th><td data-label="Default">Linux <code>1.0</code>; Windows <code>10.0</code></td><td data-label="Units/effect">Gain on raw pad deltas before acceleration (or the linear multiplier when acceleration is off). Higher means a swipe travels farther.</td></tr>
+<tr id="touchpad-r3"><th scope="row" data-label="Key"><code>acceleration</code></th><td data-label="Default">Linux <code>true</code>; Windows <code>false</code></td><td data-label="Units/effect">Enables speed-dependent gain and sub-pixel accumulation.</td></tr>
+</tbody>
+</table>
+</div>
+<p>With Linux acceleration, measured swipe speed is smoothed. The multiplier transitions smoothly from <strong>0.35× sensitivity</strong> at or below 300 raw pad units/second to <strong>1.6× sensitivity</strong> at or above 4000 units/second. In plain terms: slow gestures are precise, fast flicks cover more screen. Fractional pixel remainders carry forward; the first contact frame, and click-suppressed frames, do not move the cursor. Physical clicking suppresses motion for that frame and the next two frames. Even with acceleration, the speed estimate can remain nonzero for a brief handoff after the last touch frame, so a fresh slow contact is not guaranteed to reset the speed immediately.</p>
+<p>Without acceleration, each raw delta is simply multiplied by sensitivity and truncated to an integer delta.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[touchpad]</span>
+<span class="a">enabled</span> = <span class="n">true</span>
+<span class="a">sensitivity</span> = <span class="n">1.0</span>
+<span class="a">acceleration</span> = <span class="n">true</span></code></pre>
+</div>
+<h3 id="stick_mouse"><code>[stick_mouse]</code> <a class="anchor" href="mapping.html#stick_mouse" aria-label="Link to “[stick_mouse]”">#</a></h3>
+<div class="table-wrap">
+<table class="cols-3">
+<thead><tr><th scope="col">Key</th><th scope="col">Default (both OS)</th><th scope="col">Units/effect</th></tr></thead>
+<tbody>
+<tr id="stick_mouse-r1"><th scope="row" data-label="Key"><code>enabled</code></th><td data-label="Default (both OS)"><code>true</code></td><td data-label="Units/effect">Left stick runs the precision cursor path; tray can toggle its activity.</td></tr>
+<tr id="stick_mouse-r2"><th scope="row" data-label="Key"><code>sensitivity</code></th><td data-label="Default (both OS)"><code>7.0</code></td><td data-label="Units/effect">Maximum nominal pixels per input frame at full deflection after the precision curve. Higher is faster.</td></tr>
+<tr id="stick_mouse-r3"><th scope="row" data-label="Key"><code>dead_zone</code></th><td data-label="Default (both OS)"><code>6</code></td><td data-label="Units/effect">Stick-axis units around center (0–255 reports, nominally centered at 128). Each axis with <code>abs(value-128) &lt; 6</code> is zeroed.</td></tr>
+</tbody>
+</table>
+</div>
+<p>Outside the dead zone, the deflection is normalized to 0–1 and raised to the power 1.7 (keeping its direction), then multiplied by sensitivity. The exponent makes the middle of the range deliberately slow for precision, with faster motion near full deflection. Fractional pixels accumulate rather than disappearing.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[stick_mouse]</span>
+<span class="a">enabled</span> = <span class="n">true</span>
+<span class="a">sensitivity</span> = <span class="n">5.0</span>
+<span class="a">dead_zone</span> = <span class="n">8</span></code></pre>
+</div>
+<h3 id="scroll"><code>[scroll]</code> <a class="anchor" href="mapping.html#scroll" aria-label="Link to “[scroll]”">#</a></h3>
+<div class="table-wrap">
+<table class="cols-3">
+<thead><tr><th scope="col">Key</th><th scope="col">Default (both OS)</th><th scope="col">Units/effect</th></tr></thead>
+<tbody>
+<tr id="scroll-r1"><th scope="row" data-label="Key"><code>dead_zone</code></th><td data-label="Default (both OS)"><code>20</code></td><td data-label="Units/effect">Raw stick-axis units; an axis is ignored when <code>abs(value-128) &lt; 20</code>.</td></tr>
+<tr id="scroll-r2"><th scope="row" data-label="Key"><code>sensitivity</code></th><td data-label="Default (both OS)"><code>1.0</code></td><td data-label="Units/effect">Multiplier on wheel amount, with <code>2.0</code> roughly doubling it. Positive is conventional wheel up/right.</td></tr>
+<tr id="scroll-r3"><th scope="row" data-label="Key"><code>horizontal</code></th><td data-label="Default (both OS)"><code>true</code></td><td data-label="Units/effect">Enables right-stick X-axis horizontal scrolling; <code>false</code> leaves only vertical scrolling.</td></tr>
+</tbody>
+</table>
+</div>
+<p>At a deflection exactly at the dead-zone edge, one scroll is emitted about every <strong>170 ms</strong>, approaching <strong>200 ms</strong> just inside the dead zone; at full deflection, about every <strong>30 ms</strong>. Vertical amount is based on inverted Y (push up = wheel up) multiplied by normalized deflection, sensitivity, and a standard wheel delta of 120. Sub-notch deltas can therefore scroll gently instead of immediately producing a full legacy detent.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[scroll]</span>
+<span class="a">dead_zone</span> = <span class="n">20</span>
+<span class="a">sensitivity</span> = <span class="n">1.4</span>
+<span class="a">horizontal</span> = <span class="n">false</span></code></pre>
+</div>
+<h3 id="gyro"><code>[gyro]</code> <a class="anchor" href="mapping.html#gyro" aria-label="Link to “[gyro]”">#</a></h3>
+<p>Linux only: the Windows HID input path does not supply gyro updates to the mapper.</p>
+<div class="table-wrap">
+<table class="cols-3">
+<thead><tr><th scope="col">Key</th><th scope="col">Default</th><th scope="col">Units/effect</th></tr></thead>
+<tbody>
+<tr id="gyro-r1"><th scope="row" data-label="Key"><code>enabled</code></th><td data-label="Default"><code>false</code></td><td data-label="Units/effect">Configures the gyro and exposes the tray <strong>Gyro cursor</strong> toggle. Motion inputs are opened only while configured and enabled.</td></tr>
+<tr id="gyro-r2"><th scope="row" data-label="Key"><code>sensitivity</code></th><td data-label="Default"><code>12.0</code></td><td data-label="Units/effect">Pixels per degree of rotation. Higher moves farther for the same turn.</td></tr>
+<tr id="gyro-r3"><th scope="row" data-label="Key"><code>dead_zone</code></th><td data-label="Default"><code>1.5</code></td><td data-label="Units/effect">Degrees/second; pitch and yaw below this magnitude do not generate motion. Lower is more responsive but allows more sensor drift.</td></tr>
+<tr id="gyro-r4"><th scope="row" data-label="Key"><code>activate</code></th><td data-label="Default"><code>&quot;&quot;</code></td><td data-label="Units/effect">Empty means always active; otherwise hold one of the 21 control names, including <code>r2_full</code>. An unknown name warns and behaves as always active.</td></tr>
+<tr id="gyro-r5"><th scope="row" data-label="Key"><code>invert_x</code> / <code>invert_y</code></th><td data-label="Default"><code>false</code> / <code>false</code></td><td data-label="Units/effect">Reverse horizontal/yaw or vertical/pitch cursor direction. Default physical rightward yaw moves right.</td></tr>
+</tbody>
+</table>
+</div>
+<p>Movement integrates angular rate over elapsed time, not frame count, so total distance follows the angle turned. Axis fractional pixels accumulate. Releasing an activation button resets gyro integration and starts fresh on the next activation. The <code>roll</code> component is not used for cursor movement.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[gyro]</span>
+<span class="a">enabled</span> = <span class="n">true</span>
+<span class="a">sensitivity</span> = <span class="n">14.0</span>
+<span class="a">dead_zone</span> = <span class="n">1.8</span>
+<span class="a">activate</span> = <span class="s">&quot;r2&quot;</span>
+<span class="a">invert_x</span> = <span class="n">false</span>
+<span class="a">invert_y</span> = <span class="n">true</span></code></pre>
+</div>
+</section>
+<section class="doc-sec" aria-labelledby="recipes">
+<h2 id="recipes">Recipes <a class="anchor" href="mapping.html#recipes" aria-label="Link to “Recipes”">#</a></h2>
+<p>These fragments intentionally override only relevant fields. Copy one recipe's keys at a time; do not define the same table twice.</p>
+<h3 id="tmux-window-navigation">tmux window navigation <a class="anchor" href="mapping.html#tmux-window-navigation" aria-label="Link to “tmux window navigation”">#</a></h3>
+<p>Use detected prefix/keybindings when available, with the documented fallbacks otherwise.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">l1</span> = <span class="s">&quot;previous-window&quot;</span>
+<span class="a">r1</span> = <span class="s">&quot;next-window&quot;</span>
+<span class="a">square</span> = <span class="s">&quot;new-window&quot;</span>
+<span class="a">r2</span> = <span class="s">&quot;kill-window&quot;</span>
+
+<span class="t">[tmux]</span>
+<span class="a">auto_detect</span> = <span class="n">true</span>
+<span class="a">prefix</span> = <span class="s">&quot;Ctrl+B&quot;</span></code></pre>
+</div>
+<h3 id="hyprland-workspace-and-window-control">Hyprland workspace and window control <a class="anchor" href="mapping.html#hyprland-workspace-and-window-control" aria-label="Link to “Hyprland workspace and window control”">#</a></h3>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">l1</span> = <span class="s">&quot;workspace:prev:1-5&quot;</span>
+<span class="a">r1</span> = <span class="s">&quot;workspace:next:1-5&quot;</span>
+<span class="a">square</span> = <span class="s">&quot;hypr:togglefloating&quot;</span>
+<span class="a">r2</span> = <span class="s">&quot;hypr:killactive&quot;</span>
+<span class="a">options</span> = <span class="s">&quot;hypr:fullscreen 1&quot;</span></code></pre>
+</div>
+<h3 id="type-a-slash-command-and-submit-it">Type a slash command and submit it <a class="anchor" href="mapping.html#type-a-slash-command-and-submit-it" aria-label="Link to “Type a slash command and submit it”">#</a></h3>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">triangle</span> = <span class="s">&quot;line:/status&quot;</span>
+<span class="a">square</span> = <span class="s">'macro:&quot;/model sonnet&quot; +enter ~15 -enter'</span>
+<span class="a">share</span> = <span class="s">&quot;launcher:review&quot;</span>
+
+<span class="t">[launchers.review]</span>
+<span class="a">text</span> = <span class="s">&quot;/review current changes&quot;</span>
+<span class="a">enter</span> = <span class="n">true</span></code></pre>
+</div>
+<h3 id="push-to-talk-hold">Push-to-talk hold <a class="anchor" href="mapping.html#push-to-talk-hold" aria-label="Link to “Push-to-talk hold”">#</a></h3>
+<p>Ctrl+Super remains down only while L2 remains down. Do not add <code>l2_long</code>; base holds reject long overrides.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">l2</span> = <span class="s">&quot;hold:ctrl+super&quot;</span></code></pre>
+</div>
+<h3 id="copy-on-short-press-cut-on-long-press">Copy on short press, cut on long press <a class="anchor" href="mapping.html#copy-on-short-press-cut-on-long-press" aria-label="Link to “Copy on short press, cut on long press”">#</a></h3>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="a">long_press_ms</span> = <span class="n">450</span>
+
+<span class="t">[buttons]</span>
+<span class="a">cross</span> = <span class="s">&quot;ctrl+c&quot;</span>
+<span class="a">cross_long</span> = <span class="s">&quot;ctrl+x&quot;</span></code></pre>
+</div>
+<h3 id="drag-with-a-held-mouse-button">Drag with a held mouse button <a class="anchor" href="mapping.html#drag-with-a-held-mouse-button" aria-label="Link to “Drag with a held mouse button”">#</a></h3>
+<p>Hold R2 and move via touchpad, left stick, or enabled gyro. Releasing R2 releases the virtual left mouse button.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">r2</span> = <span class="s">&quot;hold:mouse:left&quot;</span></code></pre>
+</div>
+<h3 id="a-media-key-profile">A media-key profile <a class="anchor" href="mapping.html#a-media-key-profile" aria-label="Link to “A media-key profile”">#</a></h3>
+<p>With <code>profiles = 2</code>, P2 receives these keys, P1 remains unchanged, and PS cycles between them. Missing fields in P2 still come from classic; assigning a group explicitly can make the profile easier to predict.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="a">profiles</span> = <span class="n">2</span>
+<span class="a">profile_lightbar</span> = <span class="n">[[255, 140, 0], [40, 130, 255]]</span>
+
+<span class="t">[buttons]</span>
+<span class="a">ps</span> = <span class="s">&quot;profile:next&quot;</span>
+
+<span class="t">[profile_1]</span>
+<span class="a">ps</span> = <span class="s">&quot;profile:next&quot;</span>
+<span class="a">cross</span> = <span class="s">&quot;playpause&quot;</span>
+<span class="a">circle</span> = <span class="s">&quot;mediastop&quot;</span>
+<span class="a">triangle</span> = <span class="s">&quot;medianext&quot;</span>
+<span class="a">square</span> = <span class="s">&quot;mediaprev&quot;</span>
+<span class="a">dpad_up</span> = <span class="s">&quot;repeat:volumeup&quot;</span>
+<span class="a">dpad_down</span> = <span class="s">&quot;repeat:volumedown&quot;</span>
+<span class="a">dpad_left</span> = <span class="s">&quot;browserback&quot;</span>
+<span class="a">dpad_right</span> = <span class="s">&quot;browserforward&quot;</span>
+<span class="a">share</span> = <span class="s">&quot;volumemute&quot;</span>
+<span class="a">options</span> = <span class="s">&quot;profile:1&quot;</span></code></pre>
+</div>
+<h3 id="launch-an-application">Launch an application <a class="anchor" href="mapping.html#launch-an-application" aria-label="Link to “Launch an application”">#</a></h3>
+<p>Use <code>exec:</code> with an argv form; no shell is needed.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">options</span> = <span class="s">&quot;exec:kitty&quot;</span>
+<span class="a">share</span> = <span class="s">'exec:firefox --new-window https://ds4cc.com/omegag/'</span></code></pre>
+</div>
+<h3 id="a-timed-macro-and-leftover-key-safety">A timed macro and leftover-key safety <a class="anchor" href="mapping.html#a-timed-macro-and-leftover-key-safety" aria-label="Link to “A timed macro and leftover-key safety”">#</a></h3>
+<p>The first mapping explicitly presses Ctrl, waits, presses K, and releases both. If you remove the two closing releases, the macro still releases any keys left down at its end, in reverse order.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">options</span> = <span class="s">&quot;macro:+ctrl ~20 +k ~30 -k -ctrl&quot;</span>
+<span class="a">square</span> = <span class="s">'macro:&quot;build started&quot; ~20 +enter ~15 -enter'</span></code></pre>
+</div>
+<h3 id="a-shifted-symbol-on-a-non-us-layout">A shifted symbol on a non-US layout <a class="anchor" href="mapping.html#a-shifted-symbol-on-a-non-us-layout" aria-label="Link to “A shifted symbol on a non-US layout”">#</a></h3>
+<p><code>&amp;</code> parses as a shifted character. On Linux, the virtual keyboard resolves its actual active-layout key rather than assuming the physical US Shift+7 position. Using a character that only exists through dead-key composition requires the literal-text fallback rather than a bare key combo.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">share</span> = <span class="s">&quot;&amp;&quot;</span>
+<span class="a">options</span> = <span class="s">&quot;ralt+q&quot;</span></code></pre>
+</div>
+<h3 id="direct-tmux-commands-without-injecting-a-prefix">Direct tmux commands without injecting a prefix <a class="anchor" href="mapping.html#direct-tmux-commands-without-injecting-a-prefix" aria-label="Link to “Direct tmux commands without injecting a prefix”">#</a></h3>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">square</span> = <span class="s">&quot;tmux:new-window -c ~&quot;</span>
+<span class="a">share</span> = <span class="s">&quot;tmux:split-window -h -c ~&quot;</span>
+<span class="a">options</span> = <span class="s">&quot;tmux:resize-pane -Z&quot;</span></code></pre>
+</div>
+<h3 id="per-profile-colors-and-a-profile-specific-action">Per-profile colors and a profile-specific action <a class="anchor" href="mapping.html#per-profile-colors-and-a-profile-specific-action" aria-label="Link to “Per-profile colors and a profile-specific action”">#</a></h3>
+<p>P1 and P2 have distinct lights. P2's Share mapping is profile-local; P1's mapping stays unchanged.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="a">profiles</span> = <span class="n">2</span>
+<span class="a">profile_lightbar</span> = <span class="n">[[200, 70, 10], [20, 120, 230]]</span>
+
+<span class="t">[buttons]</span>
+<span class="a">ps</span> = <span class="s">&quot;profile:next&quot;</span>
+
+<span class="t">[profile_1]</span>
+<span class="a">ps</span> = <span class="s">&quot;profile:next&quot;</span>
+<span class="a">share</span> = <span class="s">&quot;line:tmux-profile-action&quot;</span></code></pre>
+</div>
+<h3 id="gyro-aim-while-a-trigger-is-held">Gyro aim while a trigger is held <a class="anchor" href="mapping.html#gyro-aim-while-a-trigger-is-held" aria-label="Link to “Gyro aim while a trigger is held”">#</a></h3>
+<p>Enable gyro cursor in the tray once, then R2 becomes its hold gate while keeping its normal mapped action. If that is undesirable, clear the ordinary R2 mapping as shown.</p>
+<div class="code">
+<div class="code-bar"><span class="code-lang">toml</span><button class="copy" type="button">Copy</button></div>
+<pre tabindex="0"><code><span class="t">[buttons]</span>
+<span class="a">r2</span> = <span class="s">&quot;&quot;</span>
+
+<span class="t">[gyro]</span>
+<span class="a">enabled</span> = <span class="n">true</span>
+<span class="a">sensitivity</span> = <span class="n">10.0</span>
+<span class="a">dead_zone</span> = <span class="n">1.5</span>
+<span class="a">activate</span> = <span class="s">&quot;r2&quot;</span>
+<span class="a">invert_x</span> = <span class="n">false</span>
+<span class="a">invert_y</span> = <span class="n">false</span></code></pre>
+</div>
+</section>
+<section class="doc-sec" aria-labelledby="troubleshooting">
+<h2 id="troubleshooting">Troubleshooting <a class="anchor" href="mapping.html#troubleshooting" aria-label="Link to “Troubleshooting”">#</a></h2>
+<p>The literal messages below come from the program. <code>{...}</code> denotes data substituted by the logger, not output to type literally.</p>
+<div class="table-wrap">
+<table class="cols-4">
+<thead><tr><th scope="col">Symptom</th><th scope="col">Relevant exact log/message</th><th scope="col">Cause</th><th scope="col">Fix</th></tr></thead>
+<tbody>
+<tr id="troubleshooting-r1"><th scope="row" data-label="Symptom">One button does nothing after reload</th><td data-label="Relevant exact log/message"><code>unknown button mapping &quot;...&quot;</code></td><td data-label="Cause">Its entire value failed to resolve.</td><td data-label="Fix">Check spelling, combo notation, grammar prefix, and whether detected action exists.</td></tr>
+<tr id="troubleshooting-r2"><th scope="row" data-label="Symptom">Macro button does nothing</th><td data-label="Relevant exact log/message"><code>mapping &quot;{...}&quot; unmapped: invalid macro token &quot;{...}&quot;</code></td><td data-label="Cause">Bad step, unclosed quote, unsupported escape, non-single key, or wait over 5000 ms.</td><td data-label="Fix">Correct the reported token (<code>+ctrl +a</code>, not <code>+ctrl+a</code>).</td></tr>
+<tr id="troubleshooting-r3"><th scope="row" data-label="Symptom">Launcher button does nothing</th><td data-label="Relevant exact log/message"><code>launcher:{name} — no such non-empty action</code></td><td data-label="Cause">Missing launcher or empty text.</td><td data-label="Fix">Add <code>[launchers.&lt;name&gt;]</code> with non-empty <code>text</code>; optionally <code>enter = true</code>.</td></tr>
+<tr id="troubleshooting-r4"><th scope="row" data-label="Symptom">Long press never occurs</th><td data-label="Relevant exact log/message"><code>_long ignored for hold:/repeat: base mapping &quot;...&quot;</code></td><td data-label="Cause">Base hold/repeat rejects <code>_long</code>.</td><td data-label="Fix">Make the base a fire-once action or remove <code>_long</code>.</td></tr>
+<tr id="troubleshooting-r5"><th scope="row" data-label="Symptom">Long press never occurs</th><td data-label="Relevant exact log/message"><code>_long requires a fire-once or mouse mapping; ignored &quot;...&quot;</code></td><td data-label="Cause">Long action itself is hold, repeat, or profile.</td><td data-label="Fix">Use a fire-once macro/combo/text action or a mouse click.</td></tr>
+<tr id="troubleshooting-r6"><th scope="row" data-label="Symptom">All custom edits disappear</th><td data-label="Relevant exact log/message"><code>Failed to parse config file {path}: {error}. Using defaults.</code></td><td data-label="Cause">TOML syntax/type failure rejects the whole file.</td><td data-label="Fix">Fix TOML quoting/table structure; reload again.</td></tr>
+<tr id="troubleshooting-r7"><th scope="row" data-label="Symptom">A configured PS/profile number does not switch</th><td data-label="Relevant exact log/message"><code>ignoring unavailable profile:{N}</code></td><td data-label="Cause">Requested P is greater than enabled <code>profiles</code>, or zero.</td><td data-label="Fix">Set 1–5 and enable enough profiles. <code>ignoring out-of-range profile {index}</code> is the direct-selection equivalent.</td></tr>
+<tr id="troubleshooting-r8"><th scope="row" data-label="Symptom">Gyro activation button is ignored</th><td data-label="Relevant exact log/message"><code>unknown gyro activation button &quot;...&quot;</code></td><td data-label="Cause">Name is not one of the 21 controls.</td><td data-label="Fix">Use e.g. <code>r2</code>, <code>r2_full</code>, or <code>l1</code>, with exact lowercase config key spelling.</td></tr>
+<tr id="troubleshooting-r9"><th scope="row" data-label="Symptom">Text is missing on Wayland</th><td data-label="Relevant exact log/message"><code>launcher: could not run '{program}': {error} (is it installed and on PATH?)</code></td><td data-label="Cause">xkb/uinput could not type the whole string and helper execution failed.</td><td data-label="Fix">Install <code>wtype</code> for Wayland or <code>xdotool</code> for X11 and ensure it is on the service's PATH.</td></tr>
+<tr id="troubleshooting-r10"><th scope="row" data-label="Symptom">Text helper started but output was not accepted</th><td data-label="Relevant exact log/message"><code>launcher: '{program}' exited with {status} — text injection may have failed</code></td><td data-label="Cause">Helper exited unsuccessfully.</td><td data-label="Fix">Test the backend's protocol in the same graphical session; confirm Wayland/X11 environment.</td></tr>
+<tr id="troubleshooting-r11"><th scope="row" data-label="Symptom">No literal text appears after fallback</th><td data-label="Relevant exact log/message"><code>launcher: failed to inject text {text:?} through uinput/wtype/xdotool</code></td><td data-label="Cause">Both virtual-keyboard and fallback paths failed.</td><td data-label="Fix">Check uinput, active layout, backend installation, and session.</td></tr>
+<tr id="troubleshooting-r12"><th scope="row" data-label="Symptom">One shifted character does not appear in a combo</th><td data-label="Relevant exact log/message"><code>inject: no active-layout or US key for {key:?}; skipped</code></td><td data-label="Cause">That character has no direct active-layout or supported US key.</td><td data-label="Fix">Use a direct active-layout character or <code>text:</code>/<code>line:</code> Unicode fallback. Dead/Compose chords are not synthesized by the key lookup.</td></tr>
+<tr id="troubleshooting-r13"><th scope="row" data-label="Symptom">Options/<code>exec:</code> app does not start</th><td data-label="Relevant exact log/message"><code>could not spawn {program:?}: {error}</code></td><td data-label="Cause">Detached program could not be started.</td><td data-label="Fix">Use a valid executable and correct argv; test the executable on the daemon's PATH.</td></tr>
+<tr id="troubleshooting-r14"><th scope="row" data-label="Symptom"><code>hypr:</code>/<code>tmux:</code>/<code>workspace:</code> does nothing on Windows</th><td data-label="Relevant exact log/message"><code>hypr: is only supported on Linux; action ignored</code>, <code>tmux: commands are only supported on Linux; action ignored</code>, or <code>workspace: is only supported on Linux; action ignored</code></td><td data-label="Cause">Running a Linux-only command action on Windows.</td><td data-label="Fix">Use combos, text, launchers, <code>exec:</code>, <code>sh:</code>, mouse, or profile actions instead.</td></tr>
+<tr id="troubleshooting-r15"><th scope="row" data-label="Symptom">Workspace switching fails</th><td data-label="Relevant exact log/message"><code>could not run hyprctl activeworkspace: {error}</code> or <code>hyprctl activeworkspace exited with {status}</code></td><td data-label="Cause">Hyprland query failed.</td><td data-label="Fix">Run in Hyprland with <code>hyprctl</code> available and working; correct the environment.</td></tr>
+<tr id="troubleshooting-r16"><th scope="row" data-label="Symptom">Workspace response is unexpected</th><td data-label="Relevant exact log/message"><code>hyprctl activeworkspace returned no integer .id</code></td><td data-label="Cause">Query output did not contain a usable numeric <code>.id</code>.</td><td data-label="Fix">Check the installed <code>hyprctl -j activeworkspace</code> JSON output/version.</td></tr>
+<tr id="troubleshooting-r17"><th scope="row" data-label="Symptom">Workspace target dispatch fails</th><td data-label="Relevant exact log/message"><code>hyprctl dispatch workspace exited with {status}</code> or <code>could not run hyprctl dispatch workspace: {error}</code></td><td data-label="Cause">The workspace command could not be executed or was rejected.</td><td data-label="Fix">Confirm <code>hyprctl dispatch workspace &lt;n&gt;</code> works in that session.</td></tr>
+<tr id="troubleshooting-r18"><th scope="row" data-label="Symptom">No LED, player indicator, or Linux mute mapping</th><td data-label="Relevant exact log/message"><code>Cannot open {path} ({error}): lightbar, player LEDs and mute are unavailable. Install the ds4cc udev rule (uaccess on hidraw).</code></td><td data-label="Cause">Controller hidraw node cannot be opened.</td><td data-label="Fix">Re-run the supplied installer/udev setup and reconnect appropriately.</td></tr>
+<tr id="troubleshooting-r19"><th scope="row" data-label="Symptom">Cursor moves twice on Linux</th><td data-label="Relevant exact log/message"><code>Touchpad grab failed (pointer may move twice): {error}</code></td><td data-label="Cause">Kernel touchpad could not be exclusively grabbed.</td><td data-label="Fix">Check evdev access/udev installation; resolve the error and reload.</td></tr>
+<tr id="troubleshooting-r20"><th scope="row" data-label="Symptom">Gyro cannot be enabled</th><td data-label="Relevant exact log/message"><code>{hid_id}: no motion-sensor node; gyro unavailable</code></td><td data-label="Cause">No usable motion-sensor node was found.</td><td data-label="Fix">Confirm DualSense motion-sensor evdev access and device support.</td></tr>
+<tr id="troubleshooting-r21"><th scope="row" data-label="Symptom">Rumble button/switch fails</th><td data-label="Relevant exact log/message"><code>Rumble failed: {error}</code></td><td data-label="Cause">Gamepad lacks force feedback or effect upload/play failed.</td><td data-label="Fix">Confirm the kernel force-feedback device and permissions; a device with no <code>FF_RUMBLE</code> cannot rumble.</td></tr>
+<tr id="troubleshooting-r22"><th scope="row" data-label="Symptom">No injected controller input at all</th><td data-label="Relevant exact log/message"><code>open /dev/uinput failed: {error}. run: sudo modprobe uinput; install packaging/linux/70-ds4cc.rules (udev); add your user to the 'uinput' group; re-login</code></td><td data-label="Cause">uinput could not be opened/configured; injection is feature-degraded.</td><td data-label="Fix">Install the supplied udev rule/permissions. The packaged installer normally configures uaccess without an added group.</td></tr>
+<tr id="troubleshooting-r23"><th scope="row" data-label="Symptom"><code>--dry-run</code> does not type anything</th><td data-label="Relevant exact log/message"><code>--dry-run: input is decoded and logged; nothing is injected or grabbed</code> and <code>Action (dry-run, not executed): {action:?}</code></td><td data-label="Cause">This is the intentional safety behavior.</td><td data-label="Fix">Inspect decoded input/resolved actions, then test normally in a harmless destination.</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+<section class="doc-sec" aria-labelledby="windows-vs-linux">
+<h2 id="windows-vs-linux">Windows vs Linux <a class="anchor" href="mapping.html#windows-vs-linux" aria-label="Link to “Windows vs Linux”">#</a></h2>
+<div class="table-wrap">
+<table class="cols-3">
+<thead><tr><th scope="col">Behavior</th><th scope="col">Windows</th><th scope="col">Linux</th></tr></thead>
+<tbody>
+<tr id="windows-vs-linux-r1"><th scope="row" data-label="Behavior">P1 built-in map</th><td data-label="Windows">Classic</td><td data-label="Linux">omp</td></tr>
+<tr id="windows-vs-linux-r2"><th scope="row" data-label="Behavior">Other profile defaults</th><td data-label="Windows">Classic, <code>profiles = 4</code></td><td data-label="Linux">Classic P2, <code>profiles = 2</code></td></tr>
+<tr id="windows-vs-linux-r3"><th scope="row" data-label="Behavior">Per-profile fallback</th><td data-label="Windows">Classic</td><td data-label="Linux">Classic; never omp for <code>[profile_N]</code></td></tr>
+<tr id="windows-vs-linux-r4"><th scope="row" data-label="Behavior">Profile LEDs / direct profile action</th><td data-label="Windows">Yes</td><td data-label="Linux">Yes, plus tray profile selection</td></tr>
+<tr id="windows-vs-linux-r5"><th scope="row" data-label="Behavior"><code>profile_lightbar</code> switch colors</th><td data-label="Windows">Not used by Windows output loop</td><td data-label="Linux">Yes; fallback <code>[lightbar]</code></td></tr>
+<tr id="windows-vs-linux-r6"><th scope="row" data-label="Behavior">Rumble (<code>rumble:</code>, switch feedback)</th><td data-label="Windows">No played feedback from generic executor</td><td data-label="Linux">Kernel force feedback; profile pulse 0/96/60</td></tr>
+<tr id="windows-vs-linux-r7"><th scope="row" data-label="Behavior">Physical DualSense mute</th><td data-label="Windows">Always fixed system-mic toggle, regardless of mapping</td><td data-label="Linux">Mapping required to read hidraw button; <code>mic:toggle</code> uses <code>pactl</code>/<code>wpctl</code></td></tr>
+<tr id="windows-vs-linux-r8"><th scope="row" data-label="Behavior">Tmux action-name detection</th><td data-label="Windows">WSL probe of tmux and config</td><td data-label="Linux">Native tmux/config probe</td></tr>
+<tr id="windows-vs-linux-r9"><th scope="row" data-label="Behavior">Claude Code binding detection</th><td data-label="Windows">Via WSL</td><td data-label="Linux">Native <code>~/.claude/keybindings.json</code> read</td></tr>
+<tr id="windows-vs-linux-r10"><th scope="row" data-label="Behavior">Direct <code>tmux:</code> command</th><td data-label="Windows">Parses but logs unsupported at execution</td><td data-label="Linux">Executes directly</td></tr>
+<tr id="windows-vs-linux-r11"><th scope="row" data-label="Behavior"><code>workspace:</code> / <code>hypr:</code></th><td data-label="Windows">Parses but execution logs unsupported</td><td data-label="Linux">Hyprland only</td></tr>
+<tr id="windows-vs-linux-r12"><th scope="row" data-label="Behavior">Cursor from left stick and right-stick scroll</th><td data-label="Windows">Yes</td><td data-label="Linux">Yes</td></tr>
+<tr id="windows-vs-linux-r13"><th scope="row" data-label="Behavior">Touchpad acceleration default</th><td data-label="Windows">Off; sensitivity 10</td><td data-label="Linux">On; sensitivity 1</td></tr>
+<tr id="windows-vs-linux-r14"><th scope="row" data-label="Behavior">Gyro cursor</th><td data-label="Windows">Not supplied by Windows input path</td><td data-label="Linux">Configurable with tray toggle/hold gate</td></tr>
+<tr id="windows-vs-linux-r15"><th scope="row" data-label="Behavior">Character injection</th><td data-label="Windows">US VK lowering; Unicode for literal text</td><td data-label="Linux">Active xkb layout with US fallback; Unicode helper fallback for text</td></tr>
+<tr id="windows-vs-linux-r16"><th scope="row" data-label="Behavior"><code>exec:</code> / <code>sh:</code></th><td data-label="Windows">Detached Windows process / <code>cmd /C</code></td><td data-label="Linux">Detached Linux process / <code>sh -c</code></td></tr>
+<tr id="windows-vs-linux-r17"><th scope="row" data-label="Behavior">Config application</th><td data-label="Windows">Restart daemon</td><td data-label="Linux"><strong>Reload config</strong> or restart</td></tr>
+<tr id="windows-vs-linux-r18"><th scope="row" data-label="Behavior"><code>--dry-run</code></th><td data-label="Windows">Not provided</td><td data-label="Linux">Provided; logs without injection/grab/controller writes</td></tr>
+<tr id="windows-vs-linux-r19"><th scope="row" data-label="Behavior">Optional Codex semantic controller runtime</th><td data-label="Windows">Available under <code>[codex_micro]</code></td><td data-label="Linux">Parsed but not run; warning if enabled</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<p class="doc-source">This page is generated from <a href="https://github.com/VeigaPunk/omegaG/blob/master/docs/MAPPING.md" target="_blank" rel="noopener noreferrer"><code>docs/MAPPING.md</code></a>. Every configuration example in it is checked against the real mapper by a unit test.</p>
+</main>
+</div>
+
+<footer class="footer footer--docs">
+  <p class="footer-links">
+    <a href="./">omegaG</a>
+    &nbsp;·&nbsp;
+    <a href="./#map">Button map</a>
+    &nbsp;·&nbsp;
+    <a href="./#install">Install 3.3.0</a>
+    &nbsp;·&nbsp;
+    <a href="https://github.com/VeigaPunk/omegaG" target="_blank" rel="noopener noreferrer">GitHub</a>
+    &nbsp;·&nbsp;
+    <a href="https://ds4cc.com/">ds4cc.com</a>
+    &nbsp;·&nbsp;
+    MIT License
+  </p>
+</footer>
+
+<script src="main.js"></script>
+</body>
+</html>
