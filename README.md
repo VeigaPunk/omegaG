@@ -17,12 +17,12 @@
 
 <p align="center">
   <a href="https://veigapunk.github.io/omegag-site/"><b>Product site (primary)</b></a>
-  · <a href="https://vgpnk-holdings-llc.github.io/omegaG/">org Pages (docs mirror)</a>
+  · <a href="https://veigapunk.github.io/omegaG/">project Pages (docs mirror)</a>
   · <a href="https://ds4cc-proto.kimi.page/">kimi.page (may lag)</a>
-  · <a href="https://github.com/vgpnk-holdings-llc/omegaG/releases/tag/website-static">static zip</a>
+  · <a href="https://github.com/VeigaPunk/omegaG/releases/tag/website-static">static zip</a>
   · source <a href="website/"><code>website/</code></a>
   · <a href="website/DEPLOY.md">deploy</a>
-  · <code>bash website/publish-all.sh</code>
+  · <code>bash website/publish-all.sh --execute</code>
   · <a href="WEBSITE-AUDIT.md">audit</a>
 </p>
 
@@ -76,7 +76,7 @@ The runtime is disabled by default and cannot consume legacy controls unless
 
 **Windows**
 
-1. Download **[DS4CC-Setup.exe](https://github.com/VeigaPunk/DS4CC/releases/latest)** and run it
+1. Download **[DS4CC-Setup.exe](https://github.com/VeigaPunk/DS4CC/releases/latest)** (upstream 3.1.0 installer; 3.3.0 ships none) and run it
 2. When asked, leave **LordOfMice hidusbf** checked unless you opt out — optional USB HID
    buffering / overclock ([LordOfMice/hidusbf](https://github.com/LordOfMice/hidusbf));
    helpful for DualSense/DS4 latency (community ballpark: DS4 without tooling can sit in a
@@ -414,7 +414,7 @@ tested on hardware; see [Limits and not verified](#limits-and-not-verified).
 
 ### Windows — Installer (recommended)
 
-Download **DS4CC-Setup.exe** from [Releases](https://github.com/VeigaPunk/DS4CC/releases) and run it.
+Download **DS4CC-Setup.exe** from the [upstream DS4CC releases](https://github.com/VeigaPunk/DS4CC/releases) and run it. That installer is 3.1.0; 3.3.0 ships no Windows installer.
 
 - Installs to `%LOCALAPPDATA%\DS4CC` — no admin rights needed
 - Auto-start is **off by default** (opt-in checkbox)

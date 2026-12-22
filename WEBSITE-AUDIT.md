@@ -2,7 +2,7 @@
 
 **Date:** 2026-08-01 · **Status: MISSION CLOSED**  
 **Primary live (accurate):** https://veigapunk.github.io/omegag-site/  
-**Org live (accurate):** https://vgpnk-holdings-llc.github.io/omegaG/  
+**Org live (accurate):** https://veigapunk.github.io/omegaG/  
 **Proto (optional lag):** https://ds4cc-proto.kimi.page/  
 **Source:** `website/` · **Checks:** `node website/checks.mjs` + `bash website/verify-live.sh`  
 **Repo truth:** `README.md`, `SPEC.md`, `HIGHLIGHTS.md`, `src/` (package/binary `ds4cc`)
@@ -26,7 +26,7 @@ Stack: static HTML/CSS/vanilla JS. Publish: `bash website/publish-all.sh` (org `
 | Source | Verdict |
 |--------|---------|
 | **https://veigapunk.github.io/omegag-site/** | **LIVE · accurate** (mirror of `website/`) |
-| **https://vgpnk-holdings-llc.github.io/omegaG/** | **LIVE · accurate** (`gh-pages` / Actions stage) |
+| **https://veigapunk.github.io/omegaG/** | **LIVE · accurate** (`gh-pages` / Actions stage) |
 | **In-repo `website/`** | **Source of truth** — Windows-only Codex/lightbar; XDG config; DualSense vs DS4 touchpad; launcher; binary `ds4cc`; checks.mjs |
 | **README / SPEC / src** | Align with `website/` |
 | **kimi.page** | Optional stale proto — not required |
@@ -63,7 +63,7 @@ Legend: **OK** · **LIVE-BAD** (live only) · **SOFT** · **GAP**
 
 | Link | Status (2026-08-01) |
 |------|---------------------|
-| https://github.com/vgpnk-holdings-llc/omegaG | 200 |
+| https://github.com/VeigaPunk/omegaG | 200 |
 | https://github.com/VeigaPunk/DS4CC/releases/latest | 302 → v3.1.0 |
 | Local `website/` assets | Present; checks validate `src`/`href` |
 | Live `hero-journey.png` | Present (old badge art may still say CLAUDE on live CDN until redeploy) |
@@ -172,7 +172,7 @@ Legend: **OK** · **LIVE-BAD** (live only) · **SOFT** · **GAP**
 |-----|------------|
 | https://veigapunk.github.io/ | **Plazir** user site (unrelated fan codex) — LIVE 200 |
 | https://veigapunk.github.io/omegag-site/ | **omegaG marketing** — LIVE accurate 200 |
-| https://vgpnk-holdings-llc.github.io/omegaG/ | Org project Pages — **LIVE** (branch `gh-pages` /) |
+| https://veigapunk.github.io/omegaG/ | Org project Pages — **LIVE** (branch `gh-pages` /) |
 | https://ds4cc-proto.kimi.page/ | Proto marketing — **stale** (optional refresh) |
 | `gh-pages` branch on org repo | **Accurate content already published** |
 
@@ -199,7 +199,7 @@ Verified green (local + live required hosts):
 |------|--------|
 | Accuracy vs code/README/SPEC | **Done** |
 | https://veigapunk.github.io/omegag-site/ | **LIVE** |
-| https://vgpnk-holdings-llc.github.io/omegaG/ | **LIVE** |
+| https://veigapunk.github.io/omegaG/ | **LIVE** |
 | Org `gh-pages` + publish scripts | **Done** |
 | Release zip for kimi | **In sync** (upload optional) |
 | kimi.page | Soft-lag only — not blocking |

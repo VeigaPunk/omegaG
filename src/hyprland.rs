@@ -35,8 +35,7 @@ pub fn request_layout_reload() {
             RELOAD_RUNNING.store(false, Ordering::Release);
             // A request may have landed between the last swap and the store
             // above; reclaim the runner role only if nobody else did.
-            if !RELOAD_WANTED.load(Ordering::Acquire)
-                || RELOAD_RUNNING.swap(true, Ordering::AcqRel)
+            if !RELOAD_WANTED.load(Ordering::Acquire) || RELOAD_RUNNING.swap(true, Ordering::AcqRel)
             {
                 break;
             }
@@ -151,11 +150,16 @@ mod tests {
         let (ours, mut theirs) = UnixStream::pair().unwrap();
         let mut events = LayoutEvents::new(ours);
         use tokio::io::AsyncWriteExt;
-        theirs.write_all(b"activewindow>>kitty,x\nactivelay").await.unwrap();
+        theirs
+            .write_all(b"activewindow>>kitty,x\nactivelay")
+            .await
+            .unwrap();
         // The partial line must not resolve, and must not be lost.
-        let partial =
-            tokio::time::timeout(std::time::Duration::from_millis(50), events.next_layout_change())
-                .await;
+        let partial = tokio::time::timeout(
+            std::time::Duration::from_millis(50),
+            events.next_layout_change(),
+        )
+        .await;
         assert!(partial.is_err(), "partial line must not resolve");
         theirs.write_all(b"out>>kbd,br\n").await.unwrap();
         assert_eq!(events.next_layout_change().await, Some(()));

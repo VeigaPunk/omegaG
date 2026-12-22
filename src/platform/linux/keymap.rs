@@ -289,21 +289,21 @@ impl ActiveKeymap {
 
 /// Detect RMLVO in compositor → environment → localectl → US order.
 pub fn detect_layout() -> LayoutSpec {
-    if env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() {
-        if let Some(spec) = hyprland_layout() {
-            return spec;
-        }
+    if env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some()
+        && let Some(spec) = hyprland_layout()
+    {
+        return spec;
     }
 
-    if let Ok(layout) = env::var("XKB_DEFAULT_LAYOUT") {
-        if !layout.is_empty() {
-            return LayoutSpec {
-                layout,
-                variant: env::var("XKB_DEFAULT_VARIANT").unwrap_or_default(),
-                options: env::var("XKB_DEFAULT_OPTIONS").unwrap_or_default(),
-                ..LayoutSpec::default()
-            };
-        }
+    if let Ok(layout) = env::var("XKB_DEFAULT_LAYOUT")
+        && !layout.is_empty()
+    {
+        return LayoutSpec {
+            layout,
+            variant: env::var("XKB_DEFAULT_VARIANT").unwrap_or_default(),
+            options: env::var("XKB_DEFAULT_OPTIONS").unwrap_or_default(),
+            ..LayoutSpec::default()
+        };
     }
 
     localectl_layout().unwrap_or_default()

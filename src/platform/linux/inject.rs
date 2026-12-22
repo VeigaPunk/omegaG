@@ -60,10 +60,10 @@ struct ResolvedKey {
 }
 
 fn lower_key(map: &CharMap, key: Key) -> Option<ResolvedKey> {
-    if let Key::Char(c) = key {
-        if let Some((code, mods)) = map.get(c) {
-            return Some(ResolvedKey { code, mods });
-        }
+    if let Key::Char(c) = key
+        && let Some((code, mods)) = map.get(c)
+    {
+        return Some(ResolvedKey { code, mods });
     }
 
     let code = key.to_evdev();
@@ -178,9 +178,7 @@ impl EventPlanner {
         }
         let mut frames = Vec::new();
         for c in text.chars() {
-            let Some(key) = lower_key(map, Key::Char(c)) else {
-                return None;
-            };
+            let key = lower_key(map, Key::Char(c))?;
             let mut out = Vec::with_capacity(8);
             self.press_resolved(key, &mut out);
             self.release_resolved(key, &mut out);

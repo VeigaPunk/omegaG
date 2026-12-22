@@ -314,6 +314,10 @@ assert.doesNotMatch(js, /mouseenter|addEventListener\('focus'/);
 assert.doesNotMatch(js, /classList\.toggle\('is-sel'/);
 
 /* ---------- every publisher ships the same file list ---------- */
+// The repository moved to VeigaPunk; GitHub Pages does not redirect the old owner's address.
+for (const rel of ['README.md', 'WEBSITE-AUDIT.md', 'website/MISSION', ...fs.readdirSync(root).filter(f => /\.(md|sh)$/.test(f)).map(f => `website/${f}`)]) {
+  assert.doesNotMatch(fs.readFileSync(path.join(repo, rel), 'utf8'), /vgpnk-holdings-llc\.github\.io/, `${rel} links the dead Pages address`);
+}
 const stage = read('stage.sh');
 for (const file of ['index.html', 'mapping.html', 'style.css', 'main.js', 'robots.txt', 'sitemap.xml', 'site.webmanifest', 'assets']) {
   assert.ok(stage.includes(file), `stage.sh does not ship ${file}`);

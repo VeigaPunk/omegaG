@@ -1,6 +1,6 @@
 [Unit]
 Description=omegaG (ds4cc) DualSense shortcut mapper
-Documentation=https://github.com/VeigaPunk/DS4CC
+Documentation=https://github.com/VeigaPunk/omegaG
 PartOf=graphical-session.target
 After=graphical-session.target
 

@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
-# Run accuracy checks, then publish to org gh-pages + live omegag-site mirror.
-# Always run from a clean tree after commits so deploys match master website/.
+# Run accuracy checks, then publish to omegaG gh-pages + the live omegag-site mirror.
+# Without --execute both publishers only show what would change.
 set -euo pipefail
+case "$#:${1:-}" in
+  0: | 1:--execute) ;;
+  *) echo "usage: website/publish-all.sh [--execute]" >&2; exit 2 ;;
+esac
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-bash website/publish-gh-pages.sh
-bash website/publish-omegag-site.sh
+bash website/publish-gh-pages.sh "$@"
+bash website/publish-omegag-site.sh "$@"
+[[ $# == 1 ]] || exit 0
 # github.io edge can lag ~15–30s after push; retry verify-live
 for i in 1 2 3 4 5 6; do
   if bash website/verify-live.sh; then

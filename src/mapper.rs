@@ -532,11 +532,11 @@ fn resolve_grammar(value: &str) -> Option<ResolvedAction> {
     }
     if let Some(value) = value.strip_prefix("seq:") {
         let sequence = crate::keys::parse_sequence(value)?;
-        return (sequence.len() > 1).then(|| ResolvedAction::Fire(Action::KeySequence(sequence)));
+        return (sequence.len() > 1).then_some(ResolvedAction::Fire(Action::KeySequence(sequence)));
     }
     if let Some(value) = value.strip_prefix("exec:") {
         let argv = crate::commands::parse_argv(value)?;
-        return (!argv.is_empty()).then(|| ResolvedAction::Fire(Action::Exec(argv)));
+        return (!argv.is_empty()).then_some(ResolvedAction::Fire(Action::Exec(argv)));
     }
     if let Some(command) = value.strip_prefix("sh:") {
         return (!command.is_empty()).then(|| ResolvedAction::Fire(Action::Shell(command.into())));
@@ -1103,10 +1103,11 @@ impl MapperState {
         }
         slot.repeat = None;
         slot.repeat_timer.on_release();
-        if let Some(long) = slot.long_press.take() {
-            if fire_short && !long.fired {
-                Self::fire_resolved(control, long.base.as_ref(), touch_click, actions);
-            }
+        if let Some(long) = slot.long_press.take()
+            && fire_short
+            && !long.fired
+        {
+            Self::fire_resolved(control, long.base.as_ref(), touch_click, actions);
         }
     }
 
@@ -3324,7 +3325,10 @@ mod tests {
             blocks.push(&body[..end]);
             rest = &body[end + 4..];
         }
-        assert!(!blocks.is_empty(), "mapping guide must contain TOML examples");
+        assert!(
+            !blocks.is_empty(),
+            "mapping guide must contain TOML examples"
+        );
 
         // External bindings are supplied only for the two Claude examples.
         // Everything else must resolve from the docs' own configuration.
@@ -3345,7 +3349,9 @@ mod tests {
             let mut cfg: crate::config::Config = toml::from_str(block)
                 .unwrap_or_else(|error| panic!("TOML block {}: {error}\n{block}", block_index + 1));
             if let Some(godspeed) = crate::launcher::builtin_action("godspeed") {
-                cfg.launchers.entry("godspeed".to_owned()).or_insert(godspeed);
+                cfg.launchers
+                    .entry("godspeed".to_owned())
+                    .or_insert(godspeed);
             }
             let mapper = MapperState::new(&cfg, &detected, Arc::new(AtomicBool::new(true)));
             let profiles = [

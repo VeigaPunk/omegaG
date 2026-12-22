@@ -50,11 +50,6 @@ impl ControllerType {
         )
     }
 
-    /// Returns true if this is a DS4-family controller.
-    pub fn is_ds4(self) -> bool {
-        matches!(self, ControllerType::Ds4V1 | ControllerType::Ds4V2)
-    }
-
     pub fn name(self) -> &'static str {
         match self {
             ControllerType::DualSense => "DualSense",

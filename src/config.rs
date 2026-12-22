@@ -42,20 +42,12 @@ pub struct Config {
 /// `app_command` names an external voice app to launch from the tray
 /// ("Open voice app"). Used on Linux; ignored on Windows (which keeps the
 /// built-in Wispr Flow integration). Empty = feature disabled.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct VoiceConfig {
     /// Absolute argv-style command is NOT split here — launcher/tray code
     /// spawns it without a shell. Empty string = unset.
     pub app_command: String,
-}
-
-impl Default for VoiceConfig {
-    fn default() -> Self {
-        Self {
-            app_command: String::new(),
-        }
-    }
 }
 
 /// Opt-in Codex Micro semantic layer. Existing controller behavior is unchanged
@@ -146,6 +138,7 @@ impl CodexMicroConfig {
         }
     }
 
+    #[cfg(windows)]
     pub fn runtime_active(&self) -> bool {
         self.enabled
     }
@@ -428,18 +421,10 @@ pub struct TouchpadConfig {
 }
 
 /// Profile-switch controller feedback.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct RumbleConfig {
     pub on_profile_switch: bool,
-}
-
-impl Default for RumbleConfig {
-    fn default() -> Self {
-        Self {
-            on_profile_switch: false,
-        }
-    }
 }
 
 /// Optional gyro-driven relative cursor motion.
