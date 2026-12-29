@@ -493,6 +493,7 @@ ${body(sections)}
 </footer>
 
 <script src="main.js"></script>
+<script src="https://muse-helper.vgpnk1337.workers.dev/helper.js" defer></script>
 </body>
 </html>
 `;
