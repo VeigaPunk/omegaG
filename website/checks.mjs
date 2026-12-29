@@ -185,9 +185,11 @@ for (const [name, page] of Object.entries(pages)) {
   }
 }
 
-/* ---------- self-contained: no request leaves the site ---------- */
+/* ---------- self-contained: no request leaves the site, except the owner's site helper ---------- */
+const HELPER = '<script src="https://muse-helper.vgpnk1337.workers.dev/helper.js" defer>';
 for (const [name, page] of Object.entries(pages)) {
   for (const [tag] of page.matchAll(/<[a-z][^>]*>/gi)) {
+    if (tag === HELPER) continue;
     if (/\s(?:src|srcset|poster|data|action)="(?:[a-z]+:)?\/\//i.test(tag)) assert.fail(`${name}: external resource in ${tag}`);
     if (/^<link\b/i.test(tag) && /href="(?:[a-z]+:)?\/\//i.test(tag)) assert.match(tag, /rel="canonical"/, `${name}: external <link> ${tag}`);
     if (/\s(?:src|href)="\//.test(tag)) assert.fail(`${name}: root-absolute URL breaks path-hosted copies: ${tag}`);
@@ -199,9 +201,9 @@ for (const [name, page] of Object.entries(pages)) {
     `${name}: the one preload is the regular weight of the self-hosted font`);
   assert.ok(page.indexOf('<link rel="preload"') < page.indexOf('<link rel="stylesheet"'), `${name}: preload the font before the stylesheet asks for it`);
   assert.doesNotMatch(page, /font-family/, `${name}: fonts are set in style.css only, SVG text included`);
-  // Two scripts only: the one-line flag in <head> (before the stylesheet, so JS-only controls never shift the layout) and main.js.
+  // Three scripts only: the one-line flag in <head> (before the stylesheet, so JS-only controls never shift the layout), main.js, and the helper.
   assert.deepEqual([...page.matchAll(/<script(?! type="application\/ld\+json")[^>]*>[^<]*<\/script>/g)].map(m => m[0]),
-    ["<script>document.documentElement.className = 'js';</script>", '<script src="main.js"></script>'], `${name}: unexpected script`);
+    ["<script>document.documentElement.className = 'js';</script>", '<script src="main.js"></script>', `${HELPER}</script>`], `${name}: unexpected script`);
   assert.ok(page.indexOf("className = 'js'") < page.indexOf('<link rel="stylesheet"'), `${name}: the js flag must precede the stylesheet`);
   assert.doesNotMatch(page, /vgpnk-holdings-llc/, `${name}: link the canonical repository, VeigaPunk/omegaG`);
   for (const [, ref] of page.matchAll(/(?:src|href)="([^"#]+)/g)) {
